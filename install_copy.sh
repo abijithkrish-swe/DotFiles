@@ -920,8 +920,8 @@ cmd_agents() {
   [ $# -eq 0 ] || die "agents takes no options"
   [ -x /usr/bin/python3 ] || die "agents needs /usr/bin/python3 (Xcode Command Line Tools)"
   [ -f "$AGENTS_SRC/claude-settings.json" ] || die "missing $AGENTS_SRC/claude-settings.json"
-  if [ ! -x "$AGENTS_HOME/guard.sh" ] || [ ! -f "$AGENTS_HOME/blocklist.txt" ]; then
-    say "⚠️  $AGENTS_HOME/guard.sh or blocklist.txt not deployed yet; run: install_copy.sh deploy"
+  if [ ! -x "$AGENTS_HOME/guard.sh" ] || [ ! -f "$AGENTS_HOME/blocklist.txt" ] || [ ! -f "$AGENTS_HOME/host-rules.txt" ]; then
+    say "⚠️  $AGENTS_HOME/guard.sh, blocklist.txt or host-rules.txt not deployed yet; run: install_copy.sh deploy"
     say "   (the hook fails closed and would block every Bash command until then)"
     return 1
   fi

@@ -1,0 +1,41 @@
+# host-rules.txt — rules for an agent's own shell (Claude Code's Bash tool),
+# on top of blocklist.txt. Read only by guard.sh: toolshelf `run` doesn't use
+# this file, because inside `run` these tools are the approved ones.
+# Deployed to ~/.config/agents/host-rules.txt.
+# Why: Docs/AgentComponents.md, "Host rules (2026-11-28)".
+#
+# Format: [ask:]<regex> ## <reason shown to the agent>
+#   - No prefix blocks the command. `ask:` makes Claude Code ask the user,
+#     even in auto mode.
+#   - Matched against the command with heredoc bodies removed (as for
+#     blocklist.txt) and quoted strings blanked, so a commit message or an
+#     echo that mentions python3 passes. `bash -c "python3 …"` passes too:
+#     this is a speed bump with a clear message, not a wall.
+#   - {CMD} stands for "at the start of a command": the start of the line or
+#     after ; & | ( ` $( , then any VAR=value, env, time, command, exec,
+#     nohup or xargs words. So `PATH=… node x` matches, `which node` doesn't.
+#
+# Turn these rules off on one machine (e.g. a personal Mac where the agent
+# has full access): AGENT_HOST_RULES=off in that machine's ~/.zshrc.local,
+# or in the env of its Claude settings. blocklist.txt stays on either way.
+
+# --- interpreters on PATH aren't approved tools -----------------------------
+# 2026-11: ~830 `python3 - <<EOF … s.replace(…) … write_text` file edits and
+# ~165 scratch `python3 x.py` runs, all with macOS's /usr/bin/python3.
+{CMD}(?!\S*venv/bin/)(\S*/)?python(3(\.\d+)?)?(?=\s|$) ## python on PATH isn't an approved tool. Edit files with your Edit tool; run scripts with toolshelf run, tools {"python": ""}. A project venv (.venv/bin/python) is fine
+
+# --- in-place edits: use the Edit tool ---------------------------------------
+# 2026-11: ~150 `perl -0pi -e 's/…/…/'` doc edits. Read-only sed/perl stays allowed.
+{CMD}(\S*/)?(sed\s+(-\S+\s+)*-i|perl\s+(-\S+\s+)*-\S*i) ## edit files with your Edit tool, not in-place sed/perl (the user reviews Edit diffs; the edit rules don't see shell edits)
+
+# --- toolchains: through toolshelf run ---------------------------------------
+# 2026-11: `PATH=~/Components/Node/26.7.0/bin:… node node_modules/vite/bin/vite.js`
+# to keep a dev server up (run has a timeout, so it can't).
+{CMD}(\S*/)?(node|npm|npx|pnpm|yarn|corepack|bun|deno|tsx|tsc|vite|vitest|jest)(?=\s|$) ## run Node tools with toolshelf run (it picks the approved version). A dev server is the user's to start: tell them the command
+{CMD}(\S*/)?(java|javac|jar|mvn|mvnw|gradle|gradlew|ant|go|gofmt|cargo|rustc|rustfmt)(?=\s|$) ## run JVM, Go and Rust tools with toolshelf run (it picks the approved version)
+
+# --- docker that changes things: ask -----------------------------------------
+# toolshelf's docker mode runs only manifest-pinned images, so a project's own
+# images (lorebase:dev) and compose stacks can't go through it. Read-only
+# docker (ps, images, inspect, logs, system df) stays allowed.
+ask:{CMD}(\S*/)?docker\s+((-\S+|--context\s+\S+)\s+)*(run|create|start|build|buildx\s+build|exec|cp|rm|rmi|tag|push|pull|kill|stop|restart|commit|load|import|(container|image|volume|network|system|builder)\s+(rm|prune|create)|compose\s+((-\S+\s+\S+|-\S+)\s+)*(up|run|exec|build|down|rm|start|restart|pull|push|create)) ## this docker command changes containers or images and can't go through toolshelf (it runs only pinned images); the user confirms it

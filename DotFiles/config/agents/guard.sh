@@ -11,7 +11,10 @@
 # shell or interpreter (bash <<EOF, cat <<EOF | sh) is matched as code.
 #
 # Blocklist: $TOOLSHELF_BLOCKLIST or ~/.config/agents/blocklist.txt
-# Fails closed: a missing or unreadable blocklist blocks every Bash command.
+# Host rules (this shell only; python/node/in-place edits blocked, changing
+# docker commands ask): $TOOLSHELF_HOST_RULES or ~/.config/agents/host-rules.txt.
+# AGENT_HOST_RULES=off skips the host rules on a full-access machine.
+# Fails closed: a missing or unreadable rules file blocks every Bash command.
 # Each block is logged to ~/.local/state/toolshelf/blocked.jsonl
 # ($TOOLSHELF_STATE overrides); review with toolshelf_report.
 # Deployed to ~/.config/agents/guard.sh. Design: Docs/AgentComponents.md
@@ -78,6 +81,16 @@ open(my $fh, '<:encoding(UTF-8)', $blocklist) or do {
   exit 2;
 };
 
+sub block {
+  my ($reason, $match) = @_;
+  record_block($reason, $match);
+  print STDERR "Blocked by toolshelf guard: $reason.\n"
+    . "Matched: $match\n"
+    . "If it is really needed, ask the user to run it themselves. For a missing "
+    . "tool version, use the toolshelf request_component tool.\n";
+  exit 2;
+}
+
 while (my $line = <$fh>) {
   chomp $line;
   next if $line =~ /^\s*(#|$)/;
@@ -85,13 +98,53 @@ while (my $line = <$fh>) {
   $re =~ s/\s+$//;
   $reason //= 'blocked by policy';
   my $rx = eval { qr/$re/ } or next;
-  if ($code =~ $rx) {
-    record_block($reason, $&);
-    print STDERR "Blocked by toolshelf guard: $reason.\n"
-      . "Matched: $&\n"
-      . "If it is really needed, ask the user to run it themselves. For a missing "
-      . "tool version, use the toolshelf request_component tool.\n";
-    exit 2;
-  }
+  block($reason, $&) if $code =~ $rx;
+}
+close $fh;
+
+# --- host rules: this shell only (toolshelf run doesn't read them) ----------
+# AGENT_HOST_RULES=off turns them off on a machine where the agent has full
+# access. Why each rule exists: Docs/AgentComponents.md, "Host rules".
+exit 0 if lc($ENV{AGENT_HOST_RULES} // '') eq 'off';
+
+my $host_rules = $ENV{TOOLSHELF_HOST_RULES}
+  || ($ENV{XDG_CONFIG_HOME} || "$ENV{HOME}/.config") . "/agents/host-rules.txt";
+open(my $hf, '<:encoding(UTF-8)', $host_rules) or do {
+  print STDERR "toolshelf guard: $host_rules is missing; refusing Bash commands "
+    . "until it is deployed (install_copy.sh deploy), or set AGENT_HOST_RULES=off.\n";
+  exit 2;
+};
+
+# Quoted strings are data here (commit messages, echo text): blank them.
+# One left-to-right pass, so a ' inside "…" (or " inside '…') pairs correctly.
+(my $host_code = $code) =~ s/('[^']*'|"(?:[^"\\]|\\.)*")/substr($1, 0, 1) x 2/ge;
+# {CMD}: the start of a command, after any VAR=value / env / time … words.
+my $cmd_start = '(?:^|[;&|(`\n]|\$\()\s*'
+  . '(?:(?:[A-Za-z_]\w*=\S*|(?:\S*/)?env(?:\s+-\S+)*|time|command|exec|nohup|xargs(?:\s+-\S+)*)\s+)*';
+
+my @ask;
+while (my $line = <$hf>) {
+  chomp $line;
+  next if $line =~ /^\s*(#|$)/;
+  my ($re, $reason) = split / ## /, $line, 2;
+  $re =~ s/\s+$//;
+  $reason //= 'blocked by policy';
+  my $is_ask = $re =~ s/^ask://;
+  $re =~ s/\{CMD\}/$cmd_start/g;
+  my $rx = eval { qr/$re/m } or next;
+  next unless $host_code =~ $rx;
+  (my $m = $&) =~ s/^[\s;&|(`]+//;
+  if ($is_ask) { push @ask, "$reason (matched: $m)"; next }
+  block($reason, $m);
+}
+close $hf;
+
+# ask: Claude Code shows the user a confirmation, even in auto mode.
+if (@ask) {
+  print JSON::PP->new->utf8->encode({ hookSpecificOutput => {
+    hookEventName            => 'PreToolUse',
+    permissionDecision       => 'ask',
+    permissionDecisionReason => "toolshelf guard: $ask[0]",
+  } }), "\n";
 }
 exit 0;

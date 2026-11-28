@@ -356,6 +356,59 @@ with the reason. Claude sees the reason and is pointed at `request_component`.
 Not used: Claude Code's built-in `/sandbox`. Builds go through toolshelf `run`,
 which has its own sandbox. Revisit if Claude's direct Bash calls need confining too.
 
+#### Host rules (2026-11-28)
+
+`blocklist.txt` stops installs. It didn't stop agents using toolchains in their own
+shell, outside toolshelf. A check of SigNoz on 2026-11-28 covered every Bash command
+since 2026-11-13: 7,412 from Claude Code and 12 from Codex. About 1,700 of the Claude
+commands used a toolchain directly. Codex sent everything through toolshelf.
+
+| What agents did | Count | Why it's a problem |
+|---|---|---|
+| `python3 - <<EOF … s.replace(…) … write_text` to edit files | ~830 | The edit skips the Edit tool: you see no diff, and the `Edit(...)` deny rules don't apply. It uses macOS's `/usr/bin/python3`, which isn't an approved component |
+| `python3 helper.py`, JSON parsing with `python3` | ~400 | An unapproved interpreter, outside the sandbox |
+| `perl -0pi -e …`, `sed -i …` | ~430 | The same edit problem as python |
+| `PATH=~/Components/Node/26.7.0/bin:… node vite.js`, `npm`, `pnpm` | ~60 | It skips toolshelf's version choice and sandbox. It was done to keep a dev server running, which `run` can't do because of its timeout |
+| `docker run/build/compose/exec` on lorebase's own images and SigNoz | ~350 | toolshelf's Docker mode runs only manifest-pinned images, so these have no toolshelf route |
+
+**Why it happened:** almost every one was approved by auto mode
+(`decision_source=config`), so the user was never asked. Agents treat `python3` and
+`perl` as basic shell utilities because macOS ships them.
+
+**The fix:** `host-rules.txt` holds rules for the agent's own shell. Only `guard.sh`
+reads it. toolshelf `run` doesn't, because inside `run` these tools are the approved
+ones. The rules:
+- **Block `python`/`python3`**, except a project venv's `.venv/bin/python`. Edit files
+  with the Edit tool, and run scripts with `run` and `tools: {"python": ""}`.
+- **Block in-place `sed -i` and `perl -i`.** Read-only `sed` and `perl` still work.
+- **Block `node`/`npm`/`npx`/`pnpm`/`yarn`/`tsc`/`vite`/`vitest`, and `java`/`mvn`/`gradle`/`go`/`cargo`.**
+  Use `run` for these. A dev server is the user's to start: the agent tells them the command.
+- **Ask before Docker commands that change things** (run, build, exec, rm, rmi, prune,
+  compose up/down …). The hook answers `permissionDecision: "ask"`, and Claude Code
+  then asks the user, even in auto mode. Read-only Docker commands still pass.
+
+**How matching works:** the rules match only at the start of a command (`{CMD}` in
+the file), after any `VAR=…`, `env` or `time` words. Heredoc bodies are skipped, and
+quoted strings are blanked first. So `which node`, `git commit -m "use python3"` and
+docs written with heredocs all pass. `bash -c "python3 …"` also passes. That's
+accepted: these rules are a speed bump with a clear message, not a wall.
+
+**Checked:**
+- `tests/agents/host-cases.txt`: 58 cases.
+- A replay of the 7,558 recorded Claude commands through the new guard: about 1,090
+  blocked by the python rule, about 430 by the edit rule, 63 by the Node rule, and about
+  350 asked (docker). The commands that still passed but mention these tools were all
+  heredoc doc text or quoted script text.
+- The shared cases (`guard-cases.txt`) run with the host rules off, because they also
+  describe what toolshelf `run` allows (`npm install`, `cargo build` …).
+
+**A machine where the agent has full access** (for example a personal Mac): set
+`AGENT_HOST_RULES=off`. Put it in that machine's `~/.zshrc.local`, or in the `env`
+of its Claude settings (`install_copy.sh agents` keeps keys it doesn't own). The
+host rules then don't apply. `blocklist.txt` still applies: no installs, no writes to
+the guardrails, and colima and the config CLIs stay the user's. That keeps
+components on the manifest and config flows even when everything else is open.
+
 ### Claude app (Chat / Cowork) ✅
 
 - **Config:** `~/Library/Application Support/Claude/claude_desktop_config.json`, `mcpServers`.
@@ -436,6 +489,7 @@ agents.
 DotFiles/config/components/components.conf     # the manifest
 DotFiles/config/agents/AGENTS.md               # shared rules
 DotFiles/config/agents/blocklist.txt           # shared by guard.sh + MCP run
+DotFiles/config/agents/host-rules.txt          # guard.sh only: python/node/sed -i in the agent's shell (§5 Host rules)
 DotFiles/config/agents/guard.sh                # Claude Code PreToolUse hook
 DotFiles/config/agents/claude-settings.json    # merged into each Claude config's settings.json
 ```

@@ -1,0 +1,57 @@
+BLOCK	python3 - <<'EOF'\np='a.md'; s=open(p).read(); open(p,'w').write(s.replace('a','b'))\nEOF
+BLOCK	cd /x && python3 /tmp/s/helper.py
+BLOCK	python3 -I -c 'import json'
+BLOCK	/usr/bin/python3 -c 1
+BLOCK	ls; python script.py
+BLOCK	jq . x.json | python3 -m json.tool
+BLOCK	X=1 python3.12 t.py
+BLOCK	/usr/bin/env python3 t.py
+BLOCK	perl -0pi -e 's/a/b/' doc.md
+BLOCK	perl -pi.bak -e 's/a/b/' doc.md
+BLOCK	perl -w -i -pe 's/a/b/' doc.md
+BLOCK	sed -i '' -e 's/a/b/' x.txt
+BLOCK	cd docs && sed -E -i '' 's/a/b/' x.md
+BLOCK	node node_modules/vite/bin/vite.js --port 5173
+BLOCK	cd ~/p && PATH=/Users/u/Components/Node/26.7.0/bin:/usr/bin:/bin node x.js
+BLOCK	npm test
+BLOCK	npx vitest run
+BLOCK	pnpm install
+BLOCK	~/Components/Node/22/bin/npm ci
+BLOCK	./gradlew test
+BLOCK	mvn -q package
+BLOCK	java -version
+BLOCK	cargo build
+BLOCK	GOTOOLCHAIN=local go test ./...
+BLOCK	git status && go vet ./...
+ASK	docker run --rm lorebase:dev --version
+ASK	docker build -t lorebase:dev .
+ASK	cd x && docker compose up -d
+ASK	docker compose -f a.yml up
+ASK	docker exec signoz-telemetrystore-clickhouse-0-0 clickhouse-client -q 'SELECT 1'
+ASK	docker rmi lorebase:0.15.0
+ASK	docker image prune -f
+ASK	docker --context colima run alpine true
+PASS	.venv/bin/python -m pytest -q
+PASS	./.venv/bin/python manage.py check
+PASS	venv/bin/python x.py
+PASS	git commit -qm "use python3 for parsing; node too"
+PASS	echo 'run: python3 x.py' > notes.txt
+PASS	cat > s.md <<'EOF'\npython3 x.py\nnode y.js\nEOF
+PASS	which python3 node java
+PASS	command -v node
+PASS	perl -ne 'print if /x/' f.txt
+PASS	perl -0777 -ne 'print $1 if /(a)/' f
+PASS	sed -n '1,20p' f.txt
+PASS	grep -rn python3 src/
+PASS	ls node_modules/.bin
+PASS	cat package.json | jq .scripts
+PASS	docker ps -a
+PASS	docker images lorebase
+PASS	docker image ls
+PASS	docker system df -v
+PASS	docker logs root-lorebase-1 --tail 20
+PASS	docker compose ps
+PASS	docker inspect x
+PASS	git log --oneline -3
+PASS	cd golang && ls
+PASS	rg "go test" docs/
