@@ -32,6 +32,13 @@ Notes:
   • npm and npx come with Node — available automatically when Node is enabled.
   • New version? Add it to the manifest first — see 'devhelp components'.
 
+agent-browser (its own component: a native binary that drives Chrome; no Node needed)
+  use_agent_browser [ver]  /  agent_browser_list  /  agent_browser_clear  (aliases agent_browser_use, agent_browser_off)
+  Install a version: mkdir -p ~/Components/AgentBrowser/<ver>/bin, put the
+    agent-browser-darwin-arm64 release asset there as `agent-browser` (check its
+    sha256 against the release), chmod +x, add "agent-browser <ver>" to the manifest.
+  Chrome for Testing: `agent-browser install` (once) → ~/.agent-browser/browsers.
+
 pnpm (its own component: the standalone binary, no Node needed to run it)
   use_pnpm [ver]   /  pnpm_list  /  pnpm_clear     (aliases pnpm_use, pnpm_off, pnpm_versions)
   Install a version: download the macOS arm64 asset from github.com/pnpm/pnpm/releases,

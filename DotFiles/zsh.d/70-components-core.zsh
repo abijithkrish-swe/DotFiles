@@ -585,7 +585,7 @@ load_components_completion() {
 # (e.g. DEFAULT_REDIS, DEFAULT_MYSQL). Login autoload happens in 79-defaults.
 if components_ensure_loaded; then
   for _cm_t in "${(@k)CM_DEFAULT}"; do
-    export "DEFAULT_${(U)_cm_t}=${CM_DEFAULT[$_cm_t]}"
+    export "DEFAULT_${(U)_cm_t//-/_}=${CM_DEFAULT[$_cm_t]}"   # agent-browser -> DEFAULT_AGENT_BROWSER
   done
   unset _cm_t
 fi

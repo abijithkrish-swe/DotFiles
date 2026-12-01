@@ -604,6 +604,39 @@ run cwd: ~/Projects/untrusted  tools: {"node": "22"}  mode: docker  network: pro
     command: npm ci --silent && npm test
 ```
 
+### A tool that runs outside `run`: agent-browser (2026-12-02)
+
+`agent-browser` (vercel-labs, Apache-2.0) is a native CLI that drives Chrome for
+Testing over CDP. mission-control's agents use it for cheap everyday UI checks of
+the design mocks. Playwright stays for each phase's final e2e.
+
+**It's a component:** `@tool agent-browser dir=AgentBrowser`, with the release's
+`agent-browser-darwin-arm64` binary at `~/Components/AgentBrowser/<ver>/bin/agent-browser`.
+The manifest comment holds its sha256. Chrome for Testing comes from
+`agent-browser install`, which the user runs once. It goes to
+`~/.agent-browser/browsers` (Chrome 158, ~380 MB).
+
+**Agents run it in their own shell, not with `run`.** The sandbox can't host it:
+- its daemon talks over a unix socket, and the sandbox denies unix sockets;
+- the daemon writes state to `~/.agent-browser`, which the sandbox can't write;
+- Chrome usually won't start inside another seatbelt sandbox.
+
+A browser check isn't a build or a test, so this is within the rules. Rule 1 is
+still kept: agents get the binary's path from toolshelf (`get_component_env`
+with `{"agent-browser": ""}`) and call it by that path, never from Homebrew or npm.
+Projects that use it say so in their AGENTS.md, and can allow the exact path in
+`.claude/settings.local.json`.
+
+**Why not a global npm install:** the user first installed it with Homebrew's
+`npm install -g`, which put it at `/opt/homebrew/bin/agent-browser`. Agents
+couldn't use that copy without breaking rule 1. It had no pinned version, and
+`npm update -g` or a Homebrew Node upgrade could change or remove it. The npm
+copy's binary had the same sha256 as the GitHub release, so it was moved into
+`~/Components` and the global package was uninstalled.
+
+The zsh core turns `-` into `_` in `DEFAULT_<TOOL>` (`DEFAULT_AGENT_BROWSER`).
+The wrappers are named `use_agent_browser` and `agent_browser_list`.
+
 ### Try untrusted code yourself (`dockrun`)
 
 For open-source tools and repos you want to try without trusting them, and
