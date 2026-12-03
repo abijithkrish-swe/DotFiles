@@ -41,6 +41,23 @@ Notes
 • PATH only. CARGO_HOME is ~/.local/share/cargo (registry cache, cargo-installed
   bins on PATH via $CARGO_HOME/bin).
 • Targets other than aarch64-apple-darwin need their rust-std installed too.
+• Agents' cargo install bins aren't on their PATH (the sandbox has its own
+  CARGO_HOME): a cargo tool agents need is a component, like cargo-ndk.
+
+Android (cargo-ndk)
+-------------------
+use_cargo_ndk [ver] / cargo_ndk_list / cargo_ndk_clear   (aliases cargo_ndk_use, cargo_ndk_off)
+cargo ndk -t arm64-v8a build --release      # needs the Android rust-std below + the NDK
+Install cargo-ndk: cargo install cargo-ndk --version <ver> --locked --root ~/Components/CargoNdk/<ver>
+  then add "cargo-ndk <ver>" to the manifest.
+Android rust-std (arm64-v8a = aarch64-linux-android), into the same Rust version:
+  curl -fLO https://static.rust-lang.org/dist/rust-std-<rustver>-aarch64-linux-android.tar.xz
+  curl -fsSL https://static.rust-lang.org/dist/rust-std-<rustver>-aarch64-linux-android.tar.xz.sha256
+  shasum -a 256 rust-std-*.tar.xz     # must match; then unpack and:
+  ./install.sh --prefix=$HOME/Components/Rust/<rustver> --disable-ldconfig
+NDK/SDK: Android Studio's ~/Library/Android/sdk. toolshelf runs may read it and get
+  ANDROID_HOME / ANDROID_NDK_HOME (newest ndk/<ver>).
+Agents: run with tools {"rust": "", "cargo-ndk": ""}.
 EOF2
 }
 
