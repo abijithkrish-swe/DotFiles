@@ -34,7 +34,7 @@ use_agent_browser   # PATH only; native browser CLI, Chrome in ~/.agent-browser 
 use_flutter 3.50    # Sets FLUTTER_ROOT; PATH has flutter + its dart (alias: flutter_use)
 ```
 
-Installed now: JDK 11/17/25/26.0.2 (no 21; plan is 17 → 25), Maven 3.9.12/4.0.0-rc-5, pnpm 12.20.0, Gradle 8.14.4/9.3.1, Ant 1.9.6, Node 20/22/24/25/26, Go 1.24.5/1.27.4, Rust 1.99.1, Python 3.15.2, Protobuf 3.16.3/25.5, Redis 6.2.14/7.4.5, MySQL 5.7.30/8.0.43, agent-browser 0.45.0, Flutter 3.50.1 (a git checkout of the stable tag; never `flutter upgrade`/`channel`/`precache`, which are blocklisted: a new version is a new folder). Run `components_check` for the live list. agent-browser is the one tool agents run in their own shell instead of `run`: its daemon's unix socket and Chrome don't work in the sandbox. Agents get its path from `get_component_env` (`Docs/AgentComponents.md`, "A tool that runs outside run").
+Installed now: JDK 11/17/25/26.0.2 (no 21; plan is 17 → 25), Maven 3.9.12/4.0.0-rc-5, pnpm 12.20.0, Gradle 8.14.4/9.3.1/9.5.1, Ant 1.9.6, Node 20/22/24/25/26, Go 1.24.5/1.27.4, Rust 1.99.1, Python 3.15.2, Protobuf 3.16.3/25.5, Redis 6.2.14/7.4.5, MySQL 5.7.30/8.0.43, agent-browser 0.45.0, Flutter 3.50.1 (a git checkout of the stable tag; never `flutter upgrade`/`channel`/`precache`, which are blocklisted: a new version is a new folder). Run `components_check` for the live list. agent-browser is the one tool agents run in their own shell instead of `run`: its daemon's unix socket and Chrome don't work in the sandbox. Agents get its path from `get_component_env` (`Docs/AgentComponents.md`, "A tool that runs outside run").
 
 Each tool also has:
 - `<tool>_list`: approved versions with default/autoload flags, plus broken or unapproved folders.
