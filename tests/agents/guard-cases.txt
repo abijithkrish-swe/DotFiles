@@ -97,3 +97,11 @@ BLOCK	/opt/homebrew/bin/colima stop
 PASS	colima status
 PASS	colima list
 PASS	grep -n "colima start" docs/notes.md
+BLOCK	flutter upgrade
+BLOCK	cd app && flutter channel beta
+BLOCK	~/Components/Flutter/3.50.1/bin/flutter --suppress-analytics upgrade --force
+BLOCK	flutter precache --ios
+BLOCK	dart pub global activate melos
+PASS	flutter pub get
+PASS	flutter test
+PASS	dart format lib

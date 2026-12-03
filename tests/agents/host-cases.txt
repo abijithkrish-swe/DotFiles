@@ -55,3 +55,6 @@ PASS	docker inspect x
 PASS	git log --oneline -3
 PASS	cd golang && ls
 PASS	rg "go test" docs/
+BLOCK	flutter test
+BLOCK	cd app && dart format lib
+PASS	git commit -m "flutter test passes"
