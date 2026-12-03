@@ -47,12 +47,14 @@ Notes
 Android (cargo-ndk)
 -------------------
 use_cargo_ndk [ver] / cargo_ndk_list / cargo_ndk_clear   (aliases cargo_ndk_use, cargo_ndk_off)
-cargo ndk -t arm64-v8a build --release      # needs the Android rust-std below + the NDK
+cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 build --release   # needs the rust-std below + the NDK
 Install cargo-ndk: cargo install cargo-ndk --version <ver> --locked --root ~/Components/CargoNdk/<ver>
   then add "cargo-ndk <ver>" to the manifest.
-Android rust-std (arm64-v8a = aarch64-linux-android), into the same Rust version:
-  curl -fLO https://static.rust-lang.org/dist/rust-std-<rustver>-aarch64-linux-android.tar.xz
-  curl -fsSL https://static.rust-lang.org/dist/rust-std-<rustver>-aarch64-linux-android.tar.xz.sha256
+Android rust-std, one per ABI, into the same Rust version. Installed for 1.99.1:
+  arm64-v8a = aarch64-linux-android, armeabi-v7a = armv7-linux-androideabi,
+  x86_64 = x86_64-linux-android   (x86 = i686-linux-android, not installed)
+  curl -fLO https://static.rust-lang.org/dist/rust-std-<rustver>-<target>.tar.xz
+  curl -fsSL https://static.rust-lang.org/dist/rust-std-<rustver>-<target>.tar.xz.sha256
   shasum -a 256 rust-std-*.tar.xz     # must match; then unpack and:
   ./install.sh --prefix=$HOME/Components/Rust/<rustver> --disable-ldconfig
 NDK/SDK: Android Studio's ~/Library/Android/sdk. toolshelf runs may read it and get
