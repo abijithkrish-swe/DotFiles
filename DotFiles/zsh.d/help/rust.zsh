@@ -57,8 +57,16 @@ Android rust-std, one per ABI, into the same Rust version. Installed for 1.99.1:
   curl -fsSL https://static.rust-lang.org/dist/rust-std-<rustver>-<target>.tar.xz.sha256
   shasum -a 256 rust-std-*.tar.xz     # must match; then unpack and:
   ./install.sh --prefix=$HOME/Components/Rust/<rustver> --disable-ldconfig
-NDK/SDK: Android Studio's ~/Library/Android/sdk. toolshelf runs may read it and get
-  ANDROID_HOME / ANDROID_NDK_HOME (newest ndk/<ver>).
+NDK/SDK: Android Studio's ~/Library/Android/sdk (add NDKs in its SDK Manager).
+  use_android_ndk [ver] / android_ndk_list / android_ndk_clear   (aliases android_ndk_use, android_ndk_off)
+    sets ANDROID_HOME, ANDROID_SDK_ROOT, ANDROID_NDK_HOME; ver = exact or prefix
+    (28.2 → 28.2.13676358), none = newest. $ANDROID_SDK_DIR overrides the SDK path.
+  toolshelf runs may read the SDK and get the same vars: the project's
+    ANDROID_NDK= in .toolsrc, else the newest NDK.
+.toolsrc for an Android Rust project:
+  RUST=1.99
+  CARGO_NDK=4.1
+  ANDROID_NDK=28.2
 Agents: run with tools {"rust": "", "cargo-ndk": ""}.
 EOF2
 }

@@ -619,11 +619,12 @@ toolup() {
     [[ -z "$line" || "$line" =~ ^# ]] && continue
     key="${line%%=*}"; val="${line#*=}"
     case "$key" in
-      JDK|MAVEN|GRADLE|ANT|NODE|GO|PYTHON|PROTOBUF|REDIS|RUST|FLUTTER)
+      JDK|MAVEN|GRADLE|ANT|NODE|GO|PYTHON|PROTOBUF|REDIS|RUST|FLUTTER|CARGO_NDK|PNPM|AGENT_BROWSER)
         [[ -n "$val" ]] || continue
         fn="use_${(L)key}"
         "$fn" "$val" || failed+=("$key=$val")
         ;;
+      ANDROID_NDK) [[ -n "$val" ]] && { use_android_ndk "$val" || failed+=("$key=$val"); } ;;   # Android Studio's SDK, not a component
       MYSQL_DEFAULT_VER) use_mysql "$val" || failed+=("$key=$val") ;;   # active client version
       MYSQL_START_VER) mysql_start "$val" || failed+=("$key=$val") ;;
       MYSQL_STOP_VER) mysql_stop "$val" || failed+=("$key=$val") ;;
