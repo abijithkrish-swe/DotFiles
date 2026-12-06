@@ -89,7 +89,7 @@ Set in the manifest, not in zsh. `default` is used when no version is given, and
 
 - Autoload: JDK 11
 - On PATH only: MySQL 8.0.43 client (for remote instances; no `MYSQL_HOME`/socket set, server not started)
-- Defaults: JDK 11, Maven 3.9.12, Gradle 8.14.4, Ant 1.9.6, Node 20.19.5, pnpm 12.20.0, Go 1.27.4, Rust 1.99.1, Python 3.15.2, Protobuf 3.16.3, Redis 7.4.5, MySQL 8.0.43, agent-browser 0.45.0, Flutter 3.50.1
+- Defaults: JDK 11, Maven 3.9.12, Gradle 8.14.4, Ant 1.10.7, Node 20.19.5, pnpm 12.20.0, Go 1.27.4, Rust 1.99.1, Python 3.15.2, Protobuf 3.16.3, Redis 7.4.5, MySQL 8.0.43, agent-browser 0.45.0, Flutter 3.50.1
 
 ## Key Paths
 

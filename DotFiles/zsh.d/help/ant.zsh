@@ -6,7 +6,7 @@ Ant Component Management
 ========================
 
 ant_list                # Approved Ant versions (from the components manifest)
-use_ant [version]       # Activate (exact or prefix: 1.9 → 1.9.6; none = default)
+use_ant [version]       # Activate (exact or prefix: 1.10 → 1.10.7; none = default)
 use_ant off             # Deactivate Ant
 ant_clear               # Same as 'use_ant off'
                         # aliases: ant_use, ant_off, ant_versions
@@ -22,7 +22,8 @@ ant -f build.xml compile
 
 Per project
 -----------
-.toolsrc:  ANT=1.9.6    then: toolup
+.toolsrc:  ANT=1.10     then: toolup        (ANT=1.9 for the older build)
+Custom builds: no docker image, so agents run Ant in sandbox mode only.
 
 Status
 ------
