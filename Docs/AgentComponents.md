@@ -630,6 +630,19 @@ Also, from the macOS sandbox log of a failed iPhone run (2026-12-08):
   xcodebuild "can't save" in DerivedData and SwiftPM says `permissionDenied`),
   and `~/Library/Developer/DVTDownloads` read-only (Xcode's Metal toolchain).
 
+**SwiftPM's own sandbox (2026-12-08):** Xcode runs package manifests and
+plugins in a sandbox of its own, which can't start inside toolshelf's
+(`sandbox-exec: sandbox_apply: Operation not permitted`). Xcode's switches,
+`IDEPackageSupportDisableManifestSandbox` and
+`IDEPackageSupportDisablePluginExecutionSandbox`, are global user defaults
+with no per-project form; Flutter runs `xcodebuild` itself, so per-run
+options aren't possible either. The user chose to turn them off while agents
+do iOS work, with a toggle: `xcode_spm_sandbox [on|off|status]`
+(`66-xcode.zsh`). While it's off, agents' builds stay inside toolshelf's
+sandbox, but manifests and plugins in builds the user starts run
+unsandboxed. Agents can't flip it: the blocklist covers the toggle and
+`defaults write|delete com.apple.dt.Xcode`.
+
 **Finding what a run was refused:** the sandbox logs every refusal, but only
 your own terminal can read the log, with admin rights (agents' shells and
 Claude Code's `!` get "Could not open local log store"):

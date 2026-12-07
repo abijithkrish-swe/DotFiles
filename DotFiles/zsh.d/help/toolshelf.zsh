@@ -71,6 +71,11 @@ Project requirements
     docker= image in the manifest, shown as "(docker)" in jdk_list, node_list …
     Versions without one work in sandbox mode only. components_images shows
     which images are pulled (each downloads on its first docker run).
+  • Mobile: .toolsrc IOS=build|device opens Xcode's folders (device = also
+    signing and iPhones); Android needs nothing (adb start-server for devices).
+    xcode_spm_sandbox [on|off]   SwiftPM's own sandbox can't start inside
+      toolshelf's, so agents' iOS builds need it off. Global (all your Xcode
+      builds too); turn it back on when agents aren't doing iOS work.
 
 Doing it yourself: dockrun
 --------------------------

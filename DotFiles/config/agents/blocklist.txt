@@ -56,6 +56,7 @@ install_copy\.sh\s+(deploy|sync|agents|identity|backup\s+restore)\b ## install_c
 install\.sh\s+([^;&|\n]*\s)?--register\b ## toolshelf install.sh --register rewrites Claude Code configs — the user runs it
 (^|[\s;&|(`])(\S*/)?claude\s+(mcp\s+(add|add-json|add-from-claude-desktop|remove)|config\s+(set|add|remove))\b ## claude mcp add/remove and claude config set change Claude Code configs — the user runs them
 (^|[\s;&|(`])(\S*/)?codex\s+mcp\s+(add|remove)\b ## codex mcp add/remove changes Codex's config — the user runs it
+(^|[\s;&|(`])(xcode_spm_sandbox\s+(on|off)\b|(\S*/)?defaults\s+(write|delete|import)\s+com\.apple\.dt\.(Xcode|xcodebuild)\b) ## Xcode's settings (e.g. SwiftPM's sandbox) are the user's: ask them to run xcode_spm_sandbox on|off
 
 # --- the rules themselves ------------------------------------------------------
 # Writing (> >> tee cp mv rm ln chmod sed -i perl -i …) to the guardrails, the

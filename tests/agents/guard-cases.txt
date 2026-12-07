@@ -105,3 +105,11 @@ BLOCK	dart pub global activate melos
 PASS	flutter pub get
 PASS	flutter test
 PASS	dart format lib
+BLOCK	xcode_spm_sandbox off
+BLOCK	cd x && xcode_spm_sandbox on
+BLOCK	defaults write com.apple.dt.Xcode IDEPackageSupportDisableManifestSandbox -bool YES
+BLOCK	/usr/bin/defaults delete com.apple.dt.Xcode IDEPackageSupportDisablePluginExecutionSandbox
+PASS	xcode_spm_sandbox
+PASS	xcode_spm_sandbox status
+PASS	defaults read com.apple.dt.Xcode IDEPackageSupportDisableManifestSandbox
+PASS	defaults write com.example.app Key -bool YES
