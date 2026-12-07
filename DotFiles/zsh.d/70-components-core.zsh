@@ -625,6 +625,7 @@ toolup() {
         "$fn" "$val" || failed+=("$key=$val")
         ;;
       ANDROID_NDK) [[ -n "$val" ]] && { use_android_ndk "$val" || failed+=("$key=$val"); } ;;   # Android Studio's SDK, not a component
+      IOS) ;;   # toolshelf only: what agents' sandboxed runs may use of Xcode (build | device)
       MYSQL_DEFAULT_VER) use_mysql "$val" || failed+=("$key=$val") ;;   # active client version
       MYSQL_START_VER) mysql_start "$val" || failed+=("$key=$val") ;;
       MYSQL_STOP_VER) mysql_stop "$val" || failed+=("$key=$val") ;;

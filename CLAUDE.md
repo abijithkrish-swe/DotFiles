@@ -70,6 +70,7 @@ CARGO_NDK=4.1
 PNPM=12
 AGENT_BROWSER=0.45
 ANDROID_NDK=28.2   # an NDK in Android Studio's SDK (not a component): ANDROID_HOME / ANDROID_NDK_HOME
+IOS=device         # toolshelf only (toolup ignores it): build = Xcode caches + Simulator; device = + signing (keychain) + iPhones
 RUST=1.99
 REDIS=7.4
 ANT=1.9.6

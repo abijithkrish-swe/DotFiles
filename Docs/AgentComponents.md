@@ -604,6 +604,32 @@ run cwd: ~/Projects/untrusted  tools: {"node": "22"}  mode: docker  network: pro
     command: npm ci --silent && npm test
 ```
 
+### Mobile builds in the sandbox (2026-12-07)
+
+An agent in Media Vault ran `flutter run -d <iPhone>` through `run`. It failed
+on Xcode's caches in `~/Library`, then on result bundles in the per-user temp
+folder; signing and the device connection would have come next. The sandbox
+blocks all of `~/Library` (keychains, app data). The user chose to open what
+mobile builds need, including signing:
+
+| Where | What sandboxed runs may use | Why |
+|---|---|---|
+| Every run | write `~/.android` | Gradle's debug keystore and adb state; debug builds use the user's own debug key. Devices are reached through the user's adb server (`adb start-server`) on localhost:5037, which is already allowed |
+| `.toolsrc` `IOS=build` | Xcode DerivedData, SwiftPM caches, CoreSimulator, Xcode's SDK index files and prefs, the per-user temp and cache folders | `xcodebuild`, Swift packages, result bundles, the Simulator |
+| `.toolsrc` `IOS=device` | everything in `build`, plus read the login keychain, provisioning profiles and security prefs, write iOS DeviceSupport, connect to the usbmuxd socket | signing as the user and installing on connected iPhones |
+
+`IOS=` is per project. Any code a sandboxed run executes in that project can
+then sign as the user, so only projects you trust should get `device`. Only
+the listed folders open: `~/Library/Developer/Xcode/CodingAssistant` (Xcode's
+AI assistant data) and the rest of `~/Library` stay closed. `toolup` ignores
+`IOS=`; it only affects toolshelf. Tests: toolshelf `test/sandbox.test.mjs`
+("mobile"), whose real-sandbox half runs from `install.sh`.
+
+Dart and Flutter analytics: sandboxed runs set `FLUTTER_SUPPRESS_ANALYTICS`
+and `DART_SUPPRESS_ANALYTICS`, but Dart still touches
+`~/.dart-tool/dart-flutter-telemetry-session.json` unless analytics is off.
+The user runs `flutter --disable-analytics` and `dart --disable-analytics` once.
+
 ### A tool that runs outside `run`: agent-browser (2026-12-02)
 
 `agent-browser` (vercel-labs, Apache-2.0) is a native CLI that drives Chrome for
