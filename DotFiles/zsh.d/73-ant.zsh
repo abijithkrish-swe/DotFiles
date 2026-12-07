@@ -7,6 +7,7 @@ use_ant() {
   if [[ "$1" == "off" ]]; then ant_clear; return; fi
   components_activate ant Ant _ANT_ACTIVE_BIN "$1" || return 1
   echo "Switched to Ant $CM_V"; ant -version
+  return 0   # activation decides the result, not the version check (toolup counts failures)
 }
 
 ant_clear() {

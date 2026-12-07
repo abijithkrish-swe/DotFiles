@@ -16,6 +16,7 @@ use_jdk() {
   components_activate jdk JDK JAVA_ACTIVE_BIN "$1" || return 1
   echo "Switched to JDK ($CM_V)"
   java -version
+  return 0   # activation decides the result, not the version check (toolup counts failures)
 }
 
 # jdk_gradle_sync — point Gradle toolchains at the approved JDKs only.

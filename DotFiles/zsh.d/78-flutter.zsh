@@ -9,6 +9,7 @@ use_flutter() {
   if [[ "$1" == "off" ]]; then flutter_clear; return; fi
   components_activate flutter Flutter _FLUTTER_ACTIVE_BIN "$1" || return 1
   echo "Switched to Flutter $CM_V"; flutter --version 2>/dev/null | head -1
+  return 0   # activation decides the result, not the version check (toolup counts failures)
 }
 
 flutter_clear() { components_deactivate flutter Flutter _FLUTTER_ACTIVE_BIN; echo "Flutter removed"; }

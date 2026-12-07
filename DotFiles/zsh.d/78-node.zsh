@@ -6,6 +6,7 @@ use_node() {
   if [[ "$1" == "off" ]]; then node_clear; return; fi
   components_activate node Node _NODE_ACTIVE_BIN "$1" || return 1
   echo "Switched to Node $CM_V"; node --version
+  return 0   # activation decides the result, not the version check (toolup counts failures)
 }
 
 node_clear() { components_deactivate node Node _NODE_ACTIVE_BIN; echo "Node removed"; }

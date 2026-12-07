@@ -7,7 +7,12 @@ cargo_ndk_list() { components_list cargo-ndk CargoNdk; }
 use_cargo_ndk() {
   if [[ "$1" == "off" ]]; then cargo_ndk_clear; return; fi
   components_activate cargo-ndk CargoNdk _CARGO_NDK_ACTIVE_BIN "$1" || return 1
-  echo "Switched to cargo-ndk $CM_V"; cargo-ndk --version 2>/dev/null
+  echo "Switched to cargo-ndk $CM_V"
+  # The binary refuses to run except as `cargo ndk` (exit 1), and that status
+  # would make toolup count a good activation as failed: show the version only
+  # when cargo is active, and never let it decide the result.
+  if (( $+commands[cargo] )); then cargo ndk --version 2>/dev/null; fi
+  return 0
 }
 
 cargo_ndk_clear() { components_deactivate cargo-ndk CargoNdk _CARGO_NDK_ACTIVE_BIN; echo "cargo-ndk removed"; }

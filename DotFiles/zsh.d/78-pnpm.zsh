@@ -8,6 +8,7 @@ use_pnpm() {
   if [[ "$1" == "off" ]]; then pnpm_clear; return; fi
   components_activate pnpm Pnpm _PNPM_ACTIVE_BIN "$1" || return 1
   echo "Switched to pnpm $CM_V"; pnpm --version
+  return 0   # activation decides the result, not the version check (toolup counts failures)
 }
 
 pnpm_clear() { components_deactivate pnpm Pnpm _PNPM_ACTIVE_BIN; echo "pnpm removed"; }

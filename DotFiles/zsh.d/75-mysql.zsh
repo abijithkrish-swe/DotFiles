@@ -161,6 +161,7 @@ use_mysql() {
 
   echo "➡️ Using MySQL $v ($_MYSQL_ACTIVE_BINDIR)"
   command -v mysql >/dev/null && mysql --version
+  return 0   # activation decides the result, not the version check (toolup counts failures)
 }
 
 # --- 3) mysql_start [--port N] [version] ------------------------------

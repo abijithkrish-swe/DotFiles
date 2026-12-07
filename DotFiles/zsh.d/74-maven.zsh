@@ -7,6 +7,7 @@ use_maven() {
   if [[ "$1" == "off" ]]; then maven_clear; return; fi
   components_activate maven Maven _MAVEN_ACTIVE_BIN "$1" || return 1   # sets M2_HOME, MAVEN_HOME
   echo "Switched to Maven $CM_V"; mvn -version
+  return 0   # activation decides the result, not the version check (toolup counts failures)
 }
 
 maven_clear() {

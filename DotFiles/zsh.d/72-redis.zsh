@@ -73,6 +73,7 @@ use_redis() {
 
   echo "➡️ Using Redis $CM_V ($CM_BIN_DIR)"
   command -v redis-cli >/dev/null && redis-cli --version
+  return 0   # activation decides the result, not the version check (toolup counts failures)
 }
 
 redis_clear() {

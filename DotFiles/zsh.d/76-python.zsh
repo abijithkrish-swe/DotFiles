@@ -12,6 +12,7 @@ use_python() {
   components_activate python Python _PYTHON_ACTIVE_BIN "$1" || return 1
   echo "Switched to Python $CM_V"
   python3 --version
+  return 0   # activation decides the result, not the version check (toolup counts failures)
 }
 
 python_clear() {

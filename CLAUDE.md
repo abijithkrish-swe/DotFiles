@@ -53,7 +53,7 @@ Redis/MySQL extras: `redis_start`/`redis_stop` (aliases `rstart`/`rstop`/`rcli`)
 
 Changing the manifest *format* (the parser in `70-components-core.zsh` or toolshelf's `components.ts`) means changing both, then running `zsh -f tests/components/parity.zsh`, which must pass.
 
-A new tool type also needs a `@tool` line, and a ~15-line `7x-<tool>.zsh` wrapper over `components_activate`.
+A new tool type also needs a `@tool` line, and a ~15-line `7x-<tool>.zsh` wrapper over `components_activate`. Its `use_<tool>` must end with `return 0`: the version line it prints last can fail (e.g. `cargo-ndk --version` exits 1 unless called as `cargo ndk`), and `toolup` would count that as a failed activation. Check: `zsh -f tests/components/wrapper-return-test.zsh`.
 
 ### Per-Project Versions (.toolsrc)
 

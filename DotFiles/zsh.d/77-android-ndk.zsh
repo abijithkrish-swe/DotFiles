@@ -34,6 +34,7 @@ use_android_ndk() {
   fi
   export ANDROID_HOME="$sdk" ANDROID_SDK_ROOT="$sdk" ANDROID_NDK_HOME="$sdk/ndk/$hits[1]"
   echo "Android NDK $hits[1]"
+  return 0
 }
 
 android_ndk_clear() { unset ANDROID_HOME ANDROID_SDK_ROOT ANDROID_NDK_HOME; echo "Android NDK cleared"; }

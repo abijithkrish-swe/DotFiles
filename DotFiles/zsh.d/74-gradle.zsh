@@ -8,6 +8,7 @@ use_gradle() {
   if [[ "$1" == "off" ]]; then gradle_clear; return; fi
   components_activate gradle Gradle _GRADLE_ACTIVE_BIN "$1" || return 1   # sets GRADLE_HOME
   echo "Switched to Gradle $CM_V"; gradle --version
+  return 0   # activation decides the result, not the version check (toolup counts failures)
 }
 
 gradle_clear() {

@@ -9,6 +9,7 @@ use_rust() {
   if [[ "$1" == "off" ]]; then rust_clear; return; fi
   components_activate rust Rust _RUST_ACTIVE_BIN "$1" || return 1
   echo "Switched to Rust $CM_V"; rustc --version; cargo --version
+  return 0   # activation decides the result, not the version check (toolup counts failures)
 }
 
 rust_clear() { components_deactivate rust Rust _RUST_ACTIVE_BIN; echo "Rust removed"; }
