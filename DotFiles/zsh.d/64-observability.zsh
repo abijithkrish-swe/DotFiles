@@ -14,6 +14,19 @@
 # Data:   docker volumes signoz-*; removing them is a manual, deliberate step.
 # Help:   devhelp observability
 
+# Antigravity CLI (agy) → SigNoz. agy has no settings.json key for telemetry;
+# it reads these (undocumented, found in the binary, checked 2026-12-08 with
+# agy 1.5.25): traces and log events over OTLP/HTTP. Events carry token usage,
+# models, steps, hooks and errors; no prompt or reply text. No metrics.
+# Docs/Observability.md, "Antigravity CLI".
+export ANTIGRAVITY_OTEL_ENABLED=true
+export ANTIGRAVITY_OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318
+export ANTIGRAVITY_OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
+export ANTIGRAVITY_OTEL_EXPORTER_OTLP_INSECURE=true
+export ANTIGRAVITY_OTEL_TRACES_EXPORTER=otlp
+export ANTIGRAVITY_OTEL_SERVICE_NAME=antigravity-cli
+export ANTIGRAVITY_OTEL_RESOURCE_ATTRIBUTES=agent.config=antigravity
+
 OBS_CASTING="${XDG_CONFIG_HOME:-$HOME/.config}/signoz/casting.yaml"
 OBS_HOME="${XDG_DATA_HOME:-$HOME/.local/share}/signoz"
 OBS_COMPOSE="$OBS_HOME/pours/deployment/compose.yaml"

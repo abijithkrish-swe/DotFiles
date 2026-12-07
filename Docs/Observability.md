@@ -117,6 +117,47 @@ Checked against codex-cli 0.167.0 (the build bundled in the ChatGPT app):
 To turn Codex telemetry off, delete the `[otel]` section, or set the three
 exporters to `"none"`.
 
+## Antigravity CLI settings
+
+Antigravity's docs cover only a "share usage data with Google" switch in
+`/config`, and `settings.json` has no telemetry key. The `agy` binary (1.5.25)
+does read its own `ANTIGRAVITY_OTEL_*` environment variables, an OpenTelemetry
+Go SDK. `64-observability.zsh` exports them, so every `agy` started from zsh
+reports to SigNoz:
+
+| Variable | Value | Why |
+|---|---|---|
+| `ANTIGRAVITY_OTEL_ENABLED` | `true` | The main switch |
+| `ANTIGRAVITY_OTEL_EXPORTER_OTLP_ENDPOINT` | `http://localhost:4318` | SigNoz's OTLP/HTTP port |
+| `ANTIGRAVITY_OTEL_EXPORTER_OTLP_PROTOCOL` | `http/protobuf` | |
+| `ANTIGRAVITY_OTEL_EXPORTER_OTLP_INSECURE` | `true` | Plain HTTP to localhost |
+| `ANTIGRAVITY_OTEL_TRACES_EXPORTER` | `otlp` | Traces; log events go to the same endpoint |
+| `ANTIGRAVITY_OTEL_SERVICE_NAME` | `antigravity-cli` | |
+| `ANTIGRAVITY_OTEL_RESOURCE_ATTRIBUTES` | `agent.config=antigravity` | Same label as the Claude configs, for the cross-agent panels |
+
+Checked 2026-12-08 with one `agy -p` run (it hit the quota limit, so no
+tokens were used), which sent:
+- **Traces:** start-up phases (`set up clients`, `post-auth init` …), `create
+  cascade`, `cascade send`, and a span per step (`step CORTEX_STEP_TYPE_*`).
+- **Log events:**
+  - `antigravity.gen_ai.usage`: `gen_ai.request.model`/`response.model`,
+    `gen_ai.usage.input_tokens`/`output_tokens`/`cache_read.input_tokens`/
+    `cache_creation.input_tokens`, `antigravity.usage.thinking_output_tokens`,
+    `gen_ai.server.time_to_first_token_ms`;
+  - `antigravity.step.completed`: step type, status, source, duration;
+  - `antigravity.execution.completed`: termination reason, generator calls, duration;
+  - `antigravity.hook` and `antigravity.error`.
+
+  All carry `gen_ai.conversation.id`.
+
+There's no prompt or reply text, and no cwd or repo field. There are no metrics
+either; token counts come from the `antigravity.gen_ai.usage` events.
+
+Because these variables aren't documented, an `agy` update can rename or drop
+them. If Antigravity data stops arriving after an update, search the new
+binary for them: `strings ~/.local/bin/agy | grep -o 'ANTIGRAVITY_OTEL_[A-Z_]*' | sort -u`.
+To turn it off, set `ANTIGRAVITY_OTEL_ENABLED=false` in `~/.zshrc.local`.
+
 ## What you'll find in SigNoz
 
 - **Metrics** (Dashboards → New panel):

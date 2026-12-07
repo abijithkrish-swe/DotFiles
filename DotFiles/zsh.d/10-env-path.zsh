@@ -47,7 +47,10 @@ export GOPATH="$XDG_DATA_HOME/go"
 [ -d "$CARGO_HOME/bin" ] && path+=("$CARGO_HOME/bin")
 [ -d "$GOPATH/bin" ] && path+=("$GOPATH/bin")
 
-# User-local binaries (claude, copilot, etc.)
+# User-local binaries (claude, agy = Antigravity CLI, copilot, junie, etc.).
+# Appended, so they never shadow Components or Homebrew. Installers like
+# Antigravity's add `export PATH="$HOME/.local/bin:$PATH"` to ~/.zshrc: not
+# needed here, and deploy's [m] moves such lines to ~/.zshrc.local.
 if [ -d "$HOME/.local/bin" ] && ls "$HOME/.local/bin"/* &>/dev/null; then
   path+=($HOME/.local/bin)
 
