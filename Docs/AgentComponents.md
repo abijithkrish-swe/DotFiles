@@ -619,6 +619,28 @@ mobile builds need, including signing:
 | `.toolsrc` `IOS=build` | `~/.swiftpm` (SwiftPM's own folder; without it package resolution failed with `permissionDenied`), Xcode DerivedData, SwiftPM caches, CoreSimulator, Xcode's SDK index files and prefs, the per-user cache folder, and only `ResultBundle_*.xcresult` in the per-user temp folder | `xcodebuild`, Swift packages, result bundles, the Simulator. The temp folder holds other apps' temp files: the first version opened all of it, and the real-sandbox test caught that |
 | `.toolsrc` `IOS=device` | everything in `build`, plus read the login keychain, provisioning profiles and security prefs, write iOS DeviceSupport, connect to the usbmuxd socket | signing as the user and installing on connected iPhones |
 
+Also, from the macOS sandbox log of a failed iPhone run (2026-12-08):
+- **Every run:** the folders on the way to an opened path (`~/Library`,
+  `~/Library/Android`, `~/Library/Developer` …) can be looked up but not
+  listed. realpath() and Foundation check each parent, and javac failed on
+  `~/Library` itself. Also allowed for every run: the JVM's
+  `T/hsperfdata_<user>` perf files.
+- **`IOS=build`:** Foundation's safe-save folders in the per-user temp folder
+  (`TemporaryItems/NSIRD_<app>_*`, `TemporaryDirectory.*`; without them
+  xcodebuild "can't save" in DerivedData and SwiftPM says `permissionDenied`),
+  and `~/Library/Developer/DVTDownloads` read-only (Xcode's Metal toolchain).
+
+**Finding what a run was refused:** the sandbox logs every refusal, but only
+your own terminal can read the log, with admin rights (agents' shells and
+Claude Code's `!` get "Could not open local log store"):
+```sh
+sudo /usr/bin/log show --start "<run start>" --end "<run end>" --style compact \
+  --predicate 'sender == "Sandbox"' | grep -oE 'deny\(1\) [a-z*-]+ [^ ]+' | sort | uniq -c | sort -rn | head -30
+```
+The run's start time is in its log header (`~/.local/state/toolshelf/runs/<id>.log`).
+Lines for other apps' sandboxes show up too (e.g. a device-management agent);
+ignore paths that toolshelf doesn't deny.
+
 `IOS=` is per project. Any code a sandboxed run executes in that project can
 then sign as the user, so only projects you trust should get `device`. Only
 the listed folders open: `~/Library/Developer/Xcode/CodingAssistant` (Xcode's
