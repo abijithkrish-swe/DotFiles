@@ -44,6 +44,13 @@ Notes
 • Agents' cargo install bins aren't on their PATH (the sandbox has its own
   CARGO_HOME): a cargo tool agents need is a component, like cargo-ndk.
 
+iOS
+---
+Installed for 1.99.1: aarch64-apple-ios (iPhone/iPad), aarch64-apple-ios-sim
+  (Simulator on Apple silicon; x86_64-apple-ios is Intel-only, not installed).
+cargo build --release --target aarch64-apple-ios       # links with Xcode (xcrun)
+Install another: same rust-std steps as Android below, with the iOS target name.
+
 Android (cargo-ndk)
 -------------------
 use_cargo_ndk [ver] / cargo_ndk_list / cargo_ndk_clear   (aliases cargo_ndk_use, cargo_ndk_off)
