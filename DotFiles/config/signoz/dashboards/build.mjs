@@ -145,16 +145,16 @@ const dashboards = {
   "ai-usage": {
     name: "AI usage: spend, tokens, work",
     description:
-      "Claude Code (claude / myclaude) and Codex: cost, tokens, cache, prompts, active time, API latency. " +
-      "Cost is Claude Code's own cost_usd; Codex reports tokens only. Days are IST. " +
+      "Claude Code (claude / myclaude), Codex and Antigravity: cost, tokens, cache, prompts, active time, API latency. " +
+      "Cost is Claude Code's own cost_usd; Codex and Antigravity report tokens only. Days are IST. " +
       "Built by DotFiles/config/signoz/dashboards/build.mjs.",
-    tags: ["ai", "claude-code", "codex"],
+    tags: ["ai", "claude-code", "codex", "antigravity"],
     sections: [
       ["Spend", [
         [panel("number", "Cost today (IST)", "Claude Code cost since midnight IST (ignores the time range).", [ch("cost_today")], "currencyUSD"), 3],
         [panel("number", "Cost in range", "Claude Code cost in the selected time range.", [ch("cost_range")], "currencyUSD"), 3],
-        [panel("number", "Prompts in range", "Prompts typed into Claude Code and Codex.", [ch("prompts_range")], "short"), 3],
-        [panel("number", "Sessions in range", "Claude Code sessions plus Codex conversations with at least one prompt.", [ch("sessions_range")], "short"), 3],
+        [panel("number", "Prompts in range", "Prompts typed into Claude Code, Codex and Antigravity.", [ch("prompts_range")], "short"), 3],
+        [panel("number", "Sessions in range", "Claude Code sessions plus Codex and Antigravity conversations with at least one prompt.", [ch("sessions_range")], "short"), 3],
         [panel("bar", "Cost per day by config", "One bar per IST day, stacked by agent.config.", [ch("cost_per_day", "{{agent_config}}")], "currencyUSD"), 6],
         [panel("time_series", "Cost over time (metric)", "claude_code.cost.usage: Increase / Sum by agent.config. Trails the events by up to 15 s.",
           [metric("claude_code.cost.usage", [resource("agent.config")], "{{agent.config}}")], "currencyUSD"), 6],
@@ -177,10 +177,16 @@ const dashboards = {
         [panel("table", "Prompt cache by config", "cache_hit_pct = cache reads / all input. A drop means something keeps breaking the cache.", [ch("cache_hit")]), 12],
       ]],
       ["Work", [
-        [panel("bar", "Prompts per day by source", "claude, myclaude and codex, per IST day: the like-for-like comparison.", [ch("prompts_per_day", "{{source}}")], "short"), 6],
+        [panel("bar", "Prompts per day by source", "claude, myclaude, codex and antigravity, per IST day: the like-for-like comparison.", [ch("prompts_per_day", "{{source}}")], "short"), 6],
         [panel("time_series", "Active time", "claude_code.active_time.total: user = you typing, cli = Claude working.",
           [metric("claude_code.active_time.total", [resource("agent.config"), field("type")], "{{agent.config}} · {{type}}")], "s"), 6],
         [panel("table", "API latency by model", "p50/p95 request duration and time to first token (ms).", [ch("api_latency")]), 12],
+      ]],
+      ["Antigravity", [
+        [panel("table", "Antigravity by model", "Model calls and tokens from antigravity.gen_ai.usage events (agy sends no metrics, and no cost). Models are Antigravity's own IDs. ttft = time to first token.", [ch("antigravity_by_model")]), 12],
+        [panel("bar", "Antigravity tokens per day", "Per IST day: input, cache_read, output and thinking tokens.", [ch("antigravity_tokens_per_day", "{{type}}")], "short"), 6],
+        [panel("table", "Antigravity steps", "Agent steps (antigravity.step.completed): count, not finished, p50/p95 duration (ms).", [ch("antigravity_steps")]), 6],
+        [panel("table", "Antigravity errors", "CLI errors (e.g. an MCP server that failed to start) and failed model calls (e.g. quota reached).", [ch("antigravity_errors")]), 12],
       ]],
     ],
   },
