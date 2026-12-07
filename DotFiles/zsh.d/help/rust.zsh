@@ -70,6 +70,9 @@ NDK/SDK: Android Studio's ~/Library/Android/sdk (add NDKs in its SDK Manager).
     (28.2 → 28.2.13676358), none = newest. $ANDROID_SDK_DIR overrides the SDK path.
   toolshelf runs may read the SDK and get the same vars: the project's
     ANDROID_NDK= in .toolsrc, else the newest NDK.
+adb / fastboot: on PATH from the SDK's platform-tools (at login and after
+  use_android_ndk / toolup); toolshelf runs have them too. For agents to reach a
+  phone, start the server yourself first: adb start-server
 .toolsrc for an Android Rust project:
   RUST=1.99
   CARGO_NDK=4.1

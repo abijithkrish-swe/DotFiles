@@ -8,6 +8,16 @@
 
 _android_sdk() { print -r -- "${ANDROID_SDK_DIR:-$HOME/Library/Android/sdk}"; }
 
+# adb and fastboot live in the SDK's platform-tools (Android Studio keeps them
+# up to date). Appended at login, and again by use_android_ndk, because toolup
+# resets PATH first. toolshelf runs get it too when the SDK exists.
+_android_platform_tools() {
+  local pt="$(_android_sdk)/platform-tools"
+  [[ -x "$pt/adb" ]] && path+=("$pt")
+  return 0
+}
+_android_platform_tools
+
 android_ndk_list() {
   emulate -L zsh
   local sdk="$(_android_sdk)" v
@@ -33,10 +43,14 @@ use_android_ndk() {
     echo "Android NDK $want is ambiguous (${(j:, :)hits}); give more of the version"; return 1
   fi
   export ANDROID_HOME="$sdk" ANDROID_SDK_ROOT="$sdk" ANDROID_NDK_HOME="$sdk/ndk/$hits[1]"
+  _android_platform_tools
   echo "Android NDK $hits[1]"
   return 0
 }
 
-android_ndk_clear() { unset ANDROID_HOME ANDROID_SDK_ROOT ANDROID_NDK_HOME; echo "Android NDK cleared"; }
+android_ndk_clear() {
+  path=( ${path:#$(_android_sdk)/platform-tools} )
+  unset ANDROID_HOME ANDROID_SDK_ROOT ANDROID_NDK_HOME; echo "Android NDK cleared"
+}
 alias android_ndk_use='use_android_ndk'
 alias android_ndk_off='android_ndk_clear'

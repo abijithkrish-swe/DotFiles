@@ -5,7 +5,9 @@
 # Run: zsh -f tests/components/android-ndk-test.zsh
 T=$(mktemp -d); export ANDROID_SDK_DIR=$T/sdk
 for v in 27.0.12077973 28.2.13676358 28.10.1; do mkdir -p $ANDROID_SDK_DIR/ndk/$v; done
-mkdir -p $ANDROID_SDK_DIR/ndk/.tmp
+mkdir -p $ANDROID_SDK_DIR/ndk/.tmp $ANDROID_SDK_DIR/platform-tools
+printf '#!/bin/sh\necho fake-adb\n' > $ANDROID_SDK_DIR/platform-tools/adb; chmod +x $ANDROID_SDK_DIR/platform-tools/adb
+typeset -U path
 source ${0:A:h}/../../DotFiles/zsh.d/77-android-ndk.zsh
 
 ok=0 bad=0
@@ -19,7 +21,11 @@ out=$(use_android_ndk 28); rc=$?;   check "28 is ambiguous (rc)" $rc 1
 out=$(use_android_ndk 28.1); rc=$?; check "28.1 is not a prefix of 28.10.1" $rc 1
 [[ $out == *"not installed"* ]];    check "missing lists installed" $? 0
 check "list: newest first" "$(android_ndk_list | head -1 | tr -d ' ')" 28.10.1
+check "adb on PATH (platform-tools)" "$(adb 2>/dev/null)" fake-adb
+path=(/usr/bin /bin); use_android_ndk >/dev/null   # as after toolup's PATH reset
+check "use_android_ndk puts adb back" "$(adb 2>/dev/null)" fake-adb
 android_ndk_clear >/dev/null;       check "clear" "${ANDROID_NDK_HOME:-unset}" unset
+check "clear drops platform-tools" "$(whence -p adb >/dev/null && echo found || echo gone)" gone
 rm -rf $T
 echo "\n$ok passed, $bad failed"
 (( bad == 0 ))
