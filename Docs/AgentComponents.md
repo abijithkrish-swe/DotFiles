@@ -615,7 +615,8 @@ mobile builds need, including signing:
 | Where | What sandboxed runs may use | Why |
 |---|---|---|
 | Every run | write `~/.android` | Gradle's debug keystore and adb state; debug builds use the user's own debug key. Devices are reached through the user's adb server (`adb start-server`) on localhost:5037, which is already allowed |
-| `.toolsrc` `IOS=build` | Xcode DerivedData, SwiftPM caches, CoreSimulator, Xcode's SDK index files and prefs, the per-user cache folder, and only `ResultBundle_*.xcresult` in the per-user temp folder | `xcodebuild`, Swift packages, result bundles, the Simulator. The temp folder holds other apps' temp files: the first version opened all of it, and the real-sandbox test caught that |
+| Flutter runs | write `.gradle`, `build`, `.kotlin` in the SDK's `packages/flutter_tools/gradle` | Android apps `includeBuild()` Flutter's Gradle plugin and Gradle builds it in place; blocked, Gradle 9.5 only reported "The settings are not yet available for build" |
+| `.toolsrc` `IOS=build` | `~/.swiftpm` (SwiftPM's own folder; without it package resolution failed with `permissionDenied`), Xcode DerivedData, SwiftPM caches, CoreSimulator, Xcode's SDK index files and prefs, the per-user cache folder, and only `ResultBundle_*.xcresult` in the per-user temp folder | `xcodebuild`, Swift packages, result bundles, the Simulator. The temp folder holds other apps' temp files: the first version opened all of it, and the real-sandbox test caught that |
 | `.toolsrc` `IOS=device` | everything in `build`, plus read the login keychain, provisioning profiles and security prefs, write iOS DeviceSupport, connect to the usbmuxd socket | signing as the user and installing on connected iPhones |
 
 `IOS=` is per project. Any code a sandboxed run executes in that project can
