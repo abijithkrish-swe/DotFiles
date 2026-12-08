@@ -266,11 +266,20 @@
             },
             {
               "content": {
+                "$ref": "#/spec/panels/ccac706b-a1e6-52d0-a11e-5c4889e723e0"
+              },
+              "height": 6,
+              "width": 6,
+              "x": 0,
+              "y": 12
+            },
+            {
+              "content": {
                 "$ref": "#/spec/panels/e2dc2b71-3608-5547-afdb-40971b52cde7"
               },
               "height": 6,
-              "width": 12,
-              "x": 0,
+              "width": 6,
+              "x": 6,
               "y": 12
             }
           ]
@@ -1526,6 +1535,50 @@
                         "spec": {
                           "name": "A",
                           "query": "-- Antigravity CLI agent steps (tool calls, edits, user input …), from\n-- antigravity.step.completed events: how often, how many didn't finish, how long.\nSELECT\n  replaceRegexpOne(attributes_string['antigravity.step.type'], '^CORTEX_STEP_TYPE_', '') AS step,\n  count() AS steps,\n  countIf(attributes_string['antigravity.step.status'] != 'CORTEX_STEP_STATUS_DONE') AS not_done,\n  round(quantile(0.5)(attributes_number['antigravity.duration_ms'])) AS p50_ms,\n  round(quantile(0.95)(attributes_number['antigravity.duration_ms'])) AS p95_ms\nFROM signoz_logs.distributed_logs_v2\nWHERE timestamp BETWEEN {{.start_timestamp_nano}} AND {{.end_timestamp_nano}}\n  AND ts_bucket_start BETWEEN {{.start_timestamp}} - 1800 AND {{.end_timestamp}}\n  AND resources_string['service.name'] = 'antigravity-cli'\n  AND attributes_string['event.name'] = 'antigravity.step.completed'\nGROUP BY step\nORDER BY steps DESC\nLIMIT 25",
+                          "disabled": false
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "ccac706b-a1e6-52d0-a11e-5c4889e723e0": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Antigravity tools",
+            "description": "Tool calls (antigravity.tool.execution): count, not finished, p50/p95 duration (ms), conversations."
+          },
+          "plugin": {
+            "kind": "signoz/TablePanel",
+            "spec": {
+              "formatting": {
+                "columnUnits": {},
+                "decimalPrecision": "2"
+              },
+              "thresholds": null,
+              "visualization": {
+                "timePreference": "global_time"
+              }
+            }
+          },
+          "queries": [
+            {
+              "kind": "scalar",
+              "spec": {
+                "plugin": {
+                  "kind": "signoz/CompositeQuery",
+                  "spec": {
+                    "queries": [
+                      {
+                        "type": "clickhouse_sql",
+                        "spec": {
+                          "name": "A",
+                          "query": "-- Antigravity CLI tool calls (antigravity.tool.execution events): which tools,\n-- how often, how many didn't finish, how long. MCP tools appear by their name.\nSELECT\n  attributes_string['gen_ai.tool.name'] AS tool,\n  count() AS calls,\n  countIf(attributes_string['antigravity.step.status'] != 'CORTEX_STEP_STATUS_DONE') AS not_done,\n  round(quantile(0.5)(attributes_number['antigravity.duration_ms'])) AS p50_ms,\n  round(quantile(0.95)(attributes_number['antigravity.duration_ms'])) AS p95_ms,\n  uniqExact(attributes_string['gen_ai.conversation.id']) AS conversations\nFROM signoz_logs.distributed_logs_v2\nWHERE timestamp BETWEEN {{.start_timestamp_nano}} AND {{.end_timestamp_nano}}\n  AND ts_bucket_start BETWEEN {{.start_timestamp}} - 1800 AND {{.end_timestamp}}\n  AND resources_string['service.name'] = 'antigravity-cli'\n  AND attributes_string['event.name'] = 'antigravity.tool.execution'\nGROUP BY tool\nORDER BY calls DESC\nLIMIT 25",
                           "disabled": false
                         }
                       }
