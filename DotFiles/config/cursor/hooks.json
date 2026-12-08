@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "hooks": {
+    "sessionStart": [{ "command": "bash ~/.config/cursor/otel-hook.sh" }],
+    "sessionEnd": [{ "command": "bash ~/.config/cursor/otel-hook.sh" }],
+    "beforeSubmitPrompt": [{ "command": "bash ~/.config/cursor/otel-hook.sh" }],
+    "stop": [{ "command": "bash ~/.config/cursor/otel-hook.sh" }],
+    "subagentStop": [{ "command": "bash ~/.config/cursor/otel-hook.sh" }],
+    "afterShellExecution": [{ "command": "bash ~/.config/cursor/otel-hook.sh" }],
+    "afterMCPExecution": [{ "command": "bash ~/.config/cursor/otel-hook.sh" }],
+    "afterFileEdit": [{ "command": "bash ~/.config/cursor/otel-hook.sh" }]
+  }
+}

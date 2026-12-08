@@ -1,0 +1,76 @@
+{
+  "alert": "Cursor agent turn failed",
+  "alertType": "LOGS_BASED_ALERT",
+  "ruleType": "threshold_rule",
+  "condition": {
+    "thresholds": {
+      "kind": "basic",
+      "spec": [
+        {
+          "name": "critical",
+          "target": 0,
+          "matchType": "at_least_once",
+          "op": "above",
+          "channels": [
+            "Telegram Alert"
+          ],
+          "targetUnit": ""
+        }
+      ]
+    },
+    "compositeQuery": {
+      "queryType": "builder",
+      "panelType": "graph",
+      "unit": "",
+      "queries": [
+        {
+          "type": "builder_query",
+          "spec": {
+            "name": "A",
+            "signal": "logs",
+            "stepInterval": null,
+            "disabled": false,
+            "filter": {
+              "expression": "attribute.event.name = 'cursor.stop' AND attribute.status = 'error'"
+            },
+            "groupBy": [],
+            "aggregations": [
+              {
+                "expression": "count()"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "selectedQueryName": "A",
+    "alertOnAbsent": false,
+    "requireMinPoints": false
+  },
+  "annotations": {
+    "summary": "A Cursor agent turn ended with an error (limit reached or model error)",
+    "description": ""
+  },
+  "labels": {},
+  "notificationSettings": {
+    "groupBy": [],
+    "usePolicy": false,
+    "renotify": {
+      "enabled": false,
+      "interval": "30m",
+      "alertStates": []
+    }
+  },
+  "evaluation": {
+    "kind": "rolling",
+    "spec": {
+      "evalWindow": "1h0m0s",
+      "frequency": "1m"
+    }
+  },
+  "schemaVersion": "v2alpha1",
+  "version": "v5",
+  "preferredChannels": [
+    "Telegram Alert"
+  ]
+}

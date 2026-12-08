@@ -6,10 +6,47 @@
   "spec": {
     "display": {
       "name": "AI usage: spend, tokens, work",
-      "description": "Claude Code (claude / myclaude), Codex and Antigravity: cost, tokens, cache, prompts, active time, API latency. Cost is Claude Code's own cost_usd; Codex and Antigravity report tokens only. Days are IST. Built by DotFiles/config/signoz/dashboards/build.mjs."
+      "description": "Claude Code (claude / myclaude), Codex, Antigravity and Cursor: which one you use, cost, tokens, cache, prompts, active time, API latency. Cost is Claude Code's cost_usd and Cursor's list-price estimate; Codex and Antigravity report tokens only. Days are IST. Built by DotFiles/config/signoz/dashboards/build.mjs."
     },
     "duration": "",
     "layouts": [
+      {
+        "kind": "Grid",
+        "spec": {
+          "display": {
+            "title": "Which agent"
+          },
+          "items": [
+            {
+              "content": {
+                "$ref": "#/spec/panels/f2b59fe0-72fc-5fc9-abf1-b59e3188b1b8"
+              },
+              "height": 6,
+              "width": 12,
+              "x": 0,
+              "y": 0
+            },
+            {
+              "content": {
+                "$ref": "#/spec/panels/1727f30f-3ffb-5dca-ac9f-c6decce6e1b0"
+              },
+              "height": 6,
+              "width": 6,
+              "x": 0,
+              "y": 6
+            },
+            {
+              "content": {
+                "$ref": "#/spec/panels/1ca65d6b-2703-56a5-a7d7-7f01a2258330"
+              },
+              "height": 6,
+              "width": 6,
+              "x": 6,
+              "y": 6
+            }
+          ]
+        }
+      },
       {
         "kind": "Grid",
         "spec": {
@@ -202,20 +239,11 @@
           "items": [
             {
               "content": {
-                "$ref": "#/spec/panels/c1a2130f-b208-5800-a741-55edf26b6800"
-              },
-              "height": 6,
-              "width": 6,
-              "x": 0,
-              "y": 0
-            },
-            {
-              "content": {
                 "$ref": "#/spec/panels/af40dcc4-c8de-53f1-a5a9-fbb9ce52db20"
               },
               "height": 6,
-              "width": 6,
-              "x": 6,
+              "width": 12,
+              "x": 0,
               "y": 0
             },
             {
@@ -284,9 +312,195 @@
             }
           ]
         }
+      },
+      {
+        "kind": "Grid",
+        "spec": {
+          "display": {
+            "title": "Cursor"
+          },
+          "items": [
+            {
+              "content": {
+                "$ref": "#/spec/panels/7977e5ef-e9e6-5f4d-a2db-f3a2fdff2b9a"
+              },
+              "height": 6,
+              "width": 12,
+              "x": 0,
+              "y": 0
+            },
+            {
+              "content": {
+                "$ref": "#/spec/panels/d42b2eff-eeb2-5f16-ae58-4e079e0acf42"
+              },
+              "height": 6,
+              "width": 12,
+              "x": 0,
+              "y": 6
+            }
+          ]
+        }
       }
     ],
     "panels": {
+      "f2b59fe0-72fc-5fc9-abf1-b59e3188b1b8": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Usage by agent",
+            "description": "claude, myclaude, codex, antigravity and cursor over the range: active IST days, prompts (and share), sessions, model calls, tokens (input excludes cache reads for all), output share, est. cost (Claude's cost_usd and Cursor's list-price estimate only)."
+          },
+          "plugin": {
+            "kind": "signoz/TablePanel",
+            "spec": {
+              "formatting": {
+                "columnUnits": {},
+                "decimalPrecision": "2"
+              },
+              "thresholds": null,
+              "visualization": {
+                "timePreference": "global_time"
+              }
+            }
+          },
+          "queries": [
+            {
+              "kind": "scalar",
+              "spec": {
+                "plugin": {
+                  "kind": "signoz/CompositeQuery",
+                  "spec": {
+                    "queries": [
+                      {
+                        "type": "clickhouse_sql",
+                        "spec": {
+                          "name": "A",
+                          "query": "-- Which agent do I use most: claude, myclaude, codex, antigravity, cursor.\n-- One row per agent over the time range: active IST days, prompts, sessions,\n-- model calls and tokens, normalised from each agent's own events:\n--   claude/myclaude  user_prompt; api_request (input/output/cache_read_tokens, cost_usd)\n--   codex            codex.user_prompt; codex.sse_event response.completed (*_token_count)\n--   antigravity      USER_INPUT steps; antigravity.gen_ai.usage (gen_ai.usage.*)\n--   cursor           cursor.beforeSubmitPrompt; cursor.stop (*_tokens, raw_cost_cents)\n-- est_cost_usd: Claude's cost_usd and Cursor's list-price estimate; Codex and\n-- Antigravity send no cost. Plans don't bill these amounts.\nWITH rows AS (\n  SELECT\n    multiIf(resources_string['service.name'] = 'claude-code', resources_string['agent.config'],\n            resources_string['service.name'] = 'antigravity-cli', 'antigravity',\n            resources_string['service.name'] = 'cursor', 'cursor', 'codex') AS agent,\n    attributes_string['event.name'] AS ev,\n    toDate(fromUnixTimestamp64Nano(timestamp), 'Asia/Kolkata') AS day,\n    multiIf(attributes_string['session.id'] != '', attributes_string['session.id'],\n            attributes_string['conversation.id'] != '', attributes_string['conversation.id'],\n            attributes_string['gen_ai.conversation.id']) AS session,\n    (ev IN ('user_prompt', 'codex.user_prompt', 'cursor.beforeSubmitPrompt')\n     OR (ev = 'antigravity.step.completed' AND attributes_string['antigravity.step.type'] = 'CORTEX_STEP_TYPE_USER_INPUT')) AS is_prompt,\n    (ev IN ('api_request', 'antigravity.gen_ai.usage', 'cursor.stop')\n     OR (ev = 'codex.sse_event' AND attributes_string['event.kind'] = 'response.completed')) AS is_call,\n    -- Codex counts cached tokens inside input_token_count; the others report\n    -- them separately, so subtract them to keep input_tokens like-for-like.\n    multiIf(ev = 'codex.sse_event', greatest(toFloat64OrZero(attributes_string['input_token_count']) - attributes_number['cached_token_count'], 0),\n            ev = 'antigravity.gen_ai.usage', attributes_number['gen_ai.usage.input_tokens'],\n            attributes_number['input_tokens']) AS input_t,\n    multiIf(ev = 'codex.sse_event', toFloat64OrZero(attributes_string['output_token_count']),\n            ev = 'antigravity.gen_ai.usage', attributes_number['gen_ai.usage.output_tokens'],\n            attributes_number['output_tokens']) AS output_t,\n    multiIf(ev = 'codex.sse_event', attributes_number['cached_token_count'],\n            ev = 'antigravity.gen_ai.usage', attributes_number['gen_ai.usage.cache_read.input_tokens'],\n            attributes_number['cache_read_tokens']) AS cache_t,\n    multiIf(ev = 'api_request', attributes_number['cost_usd'],\n            ev = 'cursor.stop', attributes_number['raw_cost_cents'] / 100, 0) AS cost\n  FROM signoz_logs.distributed_logs_v2\n  WHERE timestamp BETWEEN {{.start_timestamp_nano}} AND {{.end_timestamp_nano}}\n    AND ts_bucket_start BETWEEN {{.start_timestamp}} - 1800 AND {{.end_timestamp}}\n    AND attributes_string['event.name'] IN ('user_prompt', 'codex.user_prompt', 'cursor.beforeSubmitPrompt',\n        'antigravity.step.completed', 'api_request', 'codex.sse_event', 'antigravity.gen_ai.usage', 'cursor.stop')\n)\nSELECT\n  agent,\n  uniqExactIf(day, is_prompt OR is_call) AS active_days,\n  countIf(is_prompt) AS prompts,\n  round(100 * countIf(is_prompt) / sum(countIf(is_prompt)) OVER (), 1) AS prompt_share_pct,\n  uniqExactIf(session, is_prompt AND session != '') AS sessions,\n  countIf(is_call) AS model_calls,\n  sumIf(input_t, is_call) AS input_tokens,\n  sumIf(cache_t, is_call) AS cache_read_tokens,\n  sumIf(output_t, is_call) AS output_tokens,\n  round(100 * sumIf(output_t, is_call) / sum(sumIf(output_t, is_call)) OVER (), 1) AS output_share_pct,\n  round(sumIf(cost, is_call), 2) AS est_cost_usd\nFROM rows\nGROUP BY agent\nORDER BY prompts DESC",
+                          "disabled": false
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "1727f30f-3ffb-5dca-ac9f-c6decce6e1b0": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Output tokens per day by agent",
+            "description": "Per IST day, stacked by agent: how much work each one did."
+          },
+          "plugin": {
+            "kind": "signoz/BarChartPanel",
+            "spec": {
+              "axes": {
+                "isLogScale": false,
+                "softMax": null,
+                "softMin": null
+              },
+              "formatting": {
+                "decimalPrecision": "2",
+                "unit": "short"
+              },
+              "legend": {
+                "customColors": null,
+                "mode": "list",
+                "position": "bottom"
+              },
+              "thresholds": null,
+              "visualization": {
+                "timePreference": "global_time",
+                "fillSpans": false,
+                "stackedBarChart": true
+              }
+            }
+          },
+          "queries": [
+            {
+              "kind": "time_series",
+              "spec": {
+                "plugin": {
+                  "kind": "signoz/CompositeQuery",
+                  "spec": {
+                    "queries": [
+                      {
+                        "type": "clickhouse_sql",
+                        "spec": {
+                          "name": "A",
+                          "query": "-- Output tokens per IST day, stacked by agent (claude, myclaude, codex,\n-- antigravity, cursor): how much work each one did. Same sources as usage_by_agent.\nSELECT\n  toStartOfDay(fromUnixTimestamp64Nano(timestamp), 'Asia/Kolkata') AS ts,\n  multiIf(resources_string['service.name'] = 'claude-code', resources_string['agent.config'],\n          resources_string['service.name'] = 'antigravity-cli', 'antigravity',\n          resources_string['service.name'] = 'cursor', 'cursor', 'codex') AS agent,\n  sum(multiIf(attributes_string['event.name'] = 'codex.sse_event', toFloat64OrZero(attributes_string['output_token_count']),\n              attributes_string['event.name'] = 'antigravity.gen_ai.usage', attributes_number['gen_ai.usage.output_tokens'],\n              attributes_number['output_tokens'])) AS value\nFROM signoz_logs.distributed_logs_v2\nWHERE timestamp BETWEEN {{.start_timestamp_nano}} AND {{.end_timestamp_nano}}\n  AND ts_bucket_start BETWEEN {{.start_timestamp}} - 1800 AND {{.end_timestamp}}\n  AND (attributes_string['event.name'] IN ('api_request', 'antigravity.gen_ai.usage', 'cursor.stop')\n       OR (attributes_string['event.name'] = 'codex.sse_event' AND attributes_string['event.kind'] = 'response.completed'))\nGROUP BY ts, agent\nORDER BY ts",
+                          "disabled": false,
+                          "legend": "{{agent}}"
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "1ca65d6b-2703-56a5-a7d7-7f01a2258330": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Prompts per day by agent",
+            "description": "Per IST day, stacked by agent: how often you asked each one."
+          },
+          "plugin": {
+            "kind": "signoz/BarChartPanel",
+            "spec": {
+              "axes": {
+                "isLogScale": false,
+                "softMax": null,
+                "softMin": null
+              },
+              "formatting": {
+                "decimalPrecision": "2",
+                "unit": "short"
+              },
+              "legend": {
+                "customColors": null,
+                "mode": "list",
+                "position": "bottom"
+              },
+              "thresholds": null,
+              "visualization": {
+                "timePreference": "global_time",
+                "fillSpans": false,
+                "stackedBarChart": true
+              }
+            }
+          },
+          "queries": [
+            {
+              "kind": "time_series",
+              "spec": {
+                "plugin": {
+                  "kind": "signoz/CompositeQuery",
+                  "spec": {
+                    "queries": [
+                      {
+                        "type": "clickhouse_sql",
+                        "spec": {
+                          "name": "A",
+                          "query": "SELECT\n  toStartOfDay(fromUnixTimestamp64Nano(timestamp), 'Asia/Kolkata') AS ts,\n  multiIf(resources_string['service.name'] = 'claude-code', resources_string['agent.config'],\n          resources_string['service.name'] = 'antigravity-cli', 'antigravity',\n          resources_string['service.name'] = 'cursor', 'cursor', 'codex') AS source,\n  count() AS value\nFROM signoz_logs.distributed_logs_v2\nWHERE timestamp BETWEEN {{.start_timestamp_nano}} AND {{.end_timestamp_nano}}\n  AND ts_bucket_start BETWEEN {{.start_timestamp}} - 1800 AND {{.end_timestamp}}\n  AND (attributes_string['event.name'] IN ('user_prompt', 'codex.user_prompt', 'cursor.beforeSubmitPrompt')\n       OR (attributes_string['event.name'] = 'antigravity.step.completed'\n           AND attributes_string['antigravity.step.type'] = 'CORTEX_STEP_TYPE_USER_INPUT'))\nGROUP BY ts, source\nORDER BY ts",
+                          "disabled": false,
+                          "legend": "{{source}}"
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
       "d0f1db0d-9c02-581e-a62f-2cd171410279": {
         "kind": "Panel",
         "spec": {
@@ -380,7 +594,7 @@
         "spec": {
           "display": {
             "name": "Prompts in range",
-            "description": "Prompts typed into Claude Code, Codex and Antigravity."
+            "description": "Prompts typed into Claude Code, Codex, Antigravity and Cursor."
           },
           "plugin": {
             "kind": "signoz/NumberPanel",
@@ -407,7 +621,7 @@
                         "type": "clickhouse_sql",
                         "spec": {
                           "name": "A",
-                          "query": "SELECT count() AS value\nFROM signoz_logs.distributed_logs_v2\nWHERE timestamp BETWEEN {{.start_timestamp_nano}} AND {{.end_timestamp_nano}}\n  AND ts_bucket_start BETWEEN {{.start_timestamp}} - 1800 AND {{.end_timestamp}}\n  AND (attributes_string['event.name'] IN ('user_prompt', 'codex.user_prompt')\n       OR (attributes_string['event.name'] = 'antigravity.step.completed'\n           AND attributes_string['antigravity.step.type'] = 'CORTEX_STEP_TYPE_USER_INPUT'))",
+                          "query": "SELECT count() AS value\nFROM signoz_logs.distributed_logs_v2\nWHERE timestamp BETWEEN {{.start_timestamp_nano}} AND {{.end_timestamp_nano}}\n  AND ts_bucket_start BETWEEN {{.start_timestamp}} - 1800 AND {{.end_timestamp}}\n  AND (attributes_string['event.name'] IN ('user_prompt', 'codex.user_prompt', 'cursor.beforeSubmitPrompt')\n       OR (attributes_string['event.name'] = 'antigravity.step.completed'\n           AND attributes_string['antigravity.step.type'] = 'CORTEX_STEP_TYPE_USER_INPUT'))",
                           "disabled": false
                         }
                       }
@@ -424,7 +638,7 @@
         "spec": {
           "display": {
             "name": "Sessions in range",
-            "description": "Claude Code sessions plus Codex and Antigravity conversations with at least one prompt."
+            "description": "Claude Code sessions plus Codex, Antigravity and Cursor conversations with at least one prompt."
           },
           "plugin": {
             "kind": "signoz/NumberPanel",
@@ -451,7 +665,7 @@
                         "type": "clickhouse_sql",
                         "spec": {
                           "name": "A",
-                          "query": "SELECT uniqExact(attributes_string['session.id'])\n     + uniqExactIf(attributes_string['conversation.id'], attributes_string['conversation.id'] != '')\n     + uniqExactIf(attributes_string['gen_ai.conversation.id'], attributes_string['gen_ai.conversation.id'] != '') AS value\nFROM signoz_logs.distributed_logs_v2\nWHERE timestamp BETWEEN {{.start_timestamp_nano}} AND {{.end_timestamp_nano}}\n  AND ts_bucket_start BETWEEN {{.start_timestamp}} - 1800 AND {{.end_timestamp}}\n  AND (attributes_string['event.name'] IN ('user_prompt', 'codex.user_prompt')\n       OR (attributes_string['event.name'] = 'antigravity.step.completed'\n           AND attributes_string['antigravity.step.type'] = 'CORTEX_STEP_TYPE_USER_INPUT'))",
+                          "query": "SELECT uniqExact(attributes_string['session.id'])\n     + uniqExactIf(attributes_string['conversation.id'], attributes_string['conversation.id'] != '')\n     + uniqExactIf(attributes_string['gen_ai.conversation.id'], attributes_string['gen_ai.conversation.id'] != '') AS value\nFROM signoz_logs.distributed_logs_v2\nWHERE timestamp BETWEEN {{.start_timestamp_nano}} AND {{.end_timestamp_nano}}\n  AND ts_bucket_start BETWEEN {{.start_timestamp}} - 1800 AND {{.end_timestamp}}\n  AND (attributes_string['event.name'] IN ('user_prompt', 'codex.user_prompt', 'cursor.beforeSubmitPrompt')\n       OR (attributes_string['event.name'] = 'antigravity.step.completed'\n           AND attributes_string['antigravity.step.type'] = 'CORTEX_STEP_TYPE_USER_INPUT'))",
                           "disabled": false
                         }
                       }
@@ -1208,63 +1422,6 @@
           ]
         }
       },
-      "c1a2130f-b208-5800-a741-55edf26b6800": {
-        "kind": "Panel",
-        "spec": {
-          "display": {
-            "name": "Prompts per day by source",
-            "description": "claude, myclaude, codex and antigravity, per IST day: the like-for-like comparison."
-          },
-          "plugin": {
-            "kind": "signoz/BarChartPanel",
-            "spec": {
-              "axes": {
-                "isLogScale": false,
-                "softMax": null,
-                "softMin": null
-              },
-              "formatting": {
-                "decimalPrecision": "2",
-                "unit": "short"
-              },
-              "legend": {
-                "customColors": null,
-                "mode": "list",
-                "position": "bottom"
-              },
-              "thresholds": null,
-              "visualization": {
-                "timePreference": "global_time",
-                "fillSpans": false,
-                "stackedBarChart": true
-              }
-            }
-          },
-          "queries": [
-            {
-              "kind": "time_series",
-              "spec": {
-                "plugin": {
-                  "kind": "signoz/CompositeQuery",
-                  "spec": {
-                    "queries": [
-                      {
-                        "type": "clickhouse_sql",
-                        "spec": {
-                          "name": "A",
-                          "query": "SELECT\n  toStartOfDay(fromUnixTimestamp64Nano(timestamp), 'Asia/Kolkata') AS ts,\n  multiIf(resources_string['service.name'] = 'claude-code', resources_string['agent.config'],\n          resources_string['service.name'] = 'antigravity-cli', 'antigravity', 'codex') AS source,\n  count() AS value\nFROM signoz_logs.distributed_logs_v2\nWHERE timestamp BETWEEN {{.start_timestamp_nano}} AND {{.end_timestamp_nano}}\n  AND ts_bucket_start BETWEEN {{.start_timestamp}} - 1800 AND {{.end_timestamp}}\n  AND (attributes_string['event.name'] IN ('user_prompt', 'codex.user_prompt')\n       OR (attributes_string['event.name'] = 'antigravity.step.completed'\n           AND attributes_string['antigravity.step.type'] = 'CORTEX_STEP_TYPE_USER_INPUT'))\nGROUP BY ts, source\nORDER BY ts",
-                          "disabled": false,
-                          "legend": "{{source}}"
-                        }
-                      }
-                    ]
-                  }
-                }
-              }
-            }
-          ]
-        }
-      },
       "af40dcc4-c8de-53f1-a5a9-fbb9ce52db20": {
         "kind": "Panel",
         "spec": {
@@ -1623,6 +1780,94 @@
                         "spec": {
                           "name": "A",
                           "query": "-- Antigravity CLI errors: antigravity.error events plus failed model calls\n-- (antigravity.gen_ai.usage with an error.type, e.g. quota exhausted).\nSELECT\n  if(attributes_string['event.name'] = 'antigravity.gen_ai.usage', 'model call', 'cli') AS kind,\n  attributes_string['error.type'] AS error,\n  nullIf(attributes_string['antigravity.retry_reason'], '') AS retry_reason,\n  count() AS count,\n  formatDateTime(toTimeZone(fromUnixTimestamp64Nano(max(timestamp)), 'Asia/Kolkata'), '%Y-%m-%d %H:%i') AS last_seen_ist\nFROM signoz_logs.distributed_logs_v2\nWHERE timestamp BETWEEN {{.start_timestamp_nano}} AND {{.end_timestamp_nano}}\n  AND ts_bucket_start BETWEEN {{.start_timestamp}} - 1800 AND {{.end_timestamp}}\n  AND resources_string['service.name'] = 'antigravity-cli'\n  AND attributes_string['error.type'] != ''\n  AND attributes_string['event.name'] IN ('antigravity.error', 'antigravity.gen_ai.usage')\nGROUP BY kind, error, retry_reason\nORDER BY count DESC",
+                          "disabled": false
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "7977e5ef-e9e6-5f4d-a2db-f3a2fdff2b9a": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Cursor by model",
+            "description": "Agent turns from Cursor's stop hook (DotFiles/config/cursor/otel-hook.sh): turns, errors, aborted, tokens, Cursor's list-price estimate and what it says it charged."
+          },
+          "plugin": {
+            "kind": "signoz/TablePanel",
+            "spec": {
+              "formatting": {
+                "columnUnits": {},
+                "decimalPrecision": "2"
+              },
+              "thresholds": null,
+              "visualization": {
+                "timePreference": "global_time"
+              }
+            }
+          },
+          "queries": [
+            {
+              "kind": "scalar",
+              "spec": {
+                "plugin": {
+                  "kind": "signoz/CompositeQuery",
+                  "spec": {
+                    "queries": [
+                      {
+                        "type": "clickhouse_sql",
+                        "spec": {
+                          "name": "A",
+                          "query": "-- Cursor app agent turns by model, from cursor.stop hook events\n-- (DotFiles/config/cursor/otel-hook.sh). est_cost_usd = Cursor's own list-price\n-- estimate (raw_cost_cents); charged_usd = what it says it charged.\nSELECT\n  attributes_string['model'] AS model,\n  count() AS turns,\n  countIf(attributes_string['status'] = 'error') AS errors,\n  countIf(attributes_string['status'] = 'aborted') AS aborted,\n  sum(attributes_number['input_tokens']) AS input_tokens,\n  sum(attributes_number['cache_read_tokens']) AS cache_read_tokens,\n  sum(attributes_number['output_tokens']) AS output_tokens,\n  round(sum(attributes_number['raw_cost_cents']) / 100, 2) AS est_cost_usd,\n  round(sum(attributes_number['charged_cents']) / 100, 2) AS charged_usd\nFROM signoz_logs.distributed_logs_v2\nWHERE timestamp BETWEEN {{.start_timestamp_nano}} AND {{.end_timestamp_nano}}\n  AND ts_bucket_start BETWEEN {{.start_timestamp}} - 1800 AND {{.end_timestamp}}\n  AND resources_string['service.name'] = 'cursor'\n  AND attributes_string['event.name'] = 'cursor.stop'\nGROUP BY model\nORDER BY turns DESC",
+                          "disabled": false
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "d42b2eff-eeb2-5f16-ae58-4e079e0acf42": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Cursor by project",
+            "description": "Per workspace folder: prompts, conversations, agent turns, tool calls (shell, MCP, file edits), output tokens."
+          },
+          "plugin": {
+            "kind": "signoz/TablePanel",
+            "spec": {
+              "formatting": {
+                "columnUnits": {},
+                "decimalPrecision": "2"
+              },
+              "thresholds": null,
+              "visualization": {
+                "timePreference": "global_time"
+              }
+            }
+          },
+          "queries": [
+            {
+              "kind": "scalar",
+              "spec": {
+                "plugin": {
+                  "kind": "signoz/CompositeQuery",
+                  "spec": {
+                    "queries": [
+                      {
+                        "type": "clickhouse_sql",
+                        "spec": {
+                          "name": "A",
+                          "query": "-- Cursor app use per project (last folder of the workspace root): prompts,\n-- conversations, agent turns, tool calls, output tokens.\nSELECT\n  if(attributes_string['project'] = '', '(no folder)', attributes_string['project']) AS project,\n  countIf(attributes_string['event.name'] = 'cursor.beforeSubmitPrompt') AS prompts,\n  uniqExactIf(attributes_string['conversation.id'], attributes_string['event.name'] = 'cursor.beforeSubmitPrompt') AS conversations,\n  countIf(attributes_string['event.name'] = 'cursor.stop') AS turns,\n  countIf(attributes_string['event.name'] IN ('cursor.afterShellExecution', 'cursor.afterMCPExecution', 'cursor.afterFileEdit')) AS tool_calls,\n  sumIf(attributes_number['output_tokens'], attributes_string['event.name'] = 'cursor.stop') AS output_tokens,\n  formatDateTime(toTimeZone(fromUnixTimestamp64Nano(max(timestamp)), 'Asia/Kolkata'), '%Y-%m-%d %H:%i') AS last_used_ist\nFROM signoz_logs.distributed_logs_v2\nWHERE timestamp BETWEEN {{.start_timestamp_nano}} AND {{.end_timestamp_nano}}\n  AND ts_bucket_start BETWEEN {{.start_timestamp}} - 1800 AND {{.end_timestamp}}\n  AND resources_string['service.name'] = 'cursor'\nGROUP BY project\nORDER BY prompts DESC, turns DESC",
                           "disabled": false
                         }
                       }

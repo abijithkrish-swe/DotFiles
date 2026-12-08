@@ -158,6 +158,49 @@ them. If Antigravity data stops arriving after an update, search the new
 binary for them: `strings ~/.local/bin/agy | grep -o 'ANTIGRAVITY_OTEL_[A-Z_]*' | sort -u`.
 To turn it off, set `ANTIGRAVITY_OTEL_ENABLED=false` in `~/.zshrc.local`.
 
+## Cursor app
+
+Cursor (the IDE app; checked with 3.32.25) has no OpenTelemetry export, and its
+docs site redirected to an unrelated host. It does run **hooks** for agent
+events, and their payloads were read from the app's own code. So the collector
+is a hook: `DotFiles/config/cursor/otel-hook.sh`, deployed to
+`~/.config/cursor/`. It turns each event into one OTLP log record for SigNoz
+(`service.name=cursor`, `agent.config=cursor`, `event.name=cursor.<hook>`).
+
+| Hook | What's kept |
+|---|---|
+| `stop` (end of each agent turn) | `model`, `model.id`, `status` (`completed`/`aborted`/`error`), `loop_count`, `input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_write_tokens`, `reasoning_tokens`, `raw_cost_cents` (Cursor's list-price estimate), `charged_cents`, `cost_source` |
+| `beforeSubmitPrompt` | that a prompt was sent (it's counted; the text is dropped) |
+| `sessionStart` / `sessionEnd` | `reason`, `final_status`, `duration_ms` |
+| `subagentStop` | `subagent_type`, `status`, `duration_ms`, `tool_call_count` |
+| `afterShellExecution` / `afterMCPExecution` / `afterFileEdit` | that a tool ran |
+
+Every record also carries `conversation.id`, `generation.id`, `cursor.version`
+and `project` (the last folder of the first workspace root), so Cursor data
+has per-project names.
+
+**Never sent:** prompt text, replies, attachments, shell commands, tool output
+or file contents. The script uses an allow-list of fields, and a test with a
+sample prompt confirmed that its text isn't stored.
+
+**It never slows Cursor down:** Cursor waits for hooks, so the script replies at
+once (`{}`, or `{"continue": true}` before a prompt) and sends in the
+background with a 1-second timeout. A missing SigNoz is ignored. Apps start
+hooks with a minimal PATH, so `jq` and `curl` are called by full path. A run
+takes about 0.1 s.
+
+**Setup:** deploy the dotfiles, then copy the hook list into place (Cursor
+watches the file, so no restart is needed):
+`cp ~/.config/cursor/hooks.json ~/.cursor/hooks.json`. If you already have a
+`~/.cursor/hooks.json`, merge the `hooks` entries instead. To pause sending,
+set `CURSOR_OTEL=off` in the hook command's environment, or remove the file.
+Cursor also runs Claude Code's hooks from `~/.claude/settings.json` (its
+"third-party hooks").
+
+Dashboards: ai-usage → **Which agent** (usage by agent, output tokens and
+prompts per day by agent) and **Cursor** (by model, by project). Alert:
+`cursor-turn-error.json`.
+
 ## What you'll find in SigNoz
 
 - **Metrics** (Dashboards → New panel):

@@ -520,11 +520,23 @@ shows up only under **Alerts → Triggered Alerts**. Every channel (Slack, email
 sends data off the Mac except a webhook to localhost. A small local receiver
 that turns it into a macOS notification is a possible later step.
 
-**Ready-made rules:** `DotFiles/config/signoz/alerts/*.json` holds all four
-alerts (rate limit, daily cost, blocked command, toolshelf failures) in
-SigNoz v0.149's `v2alpha1` format. They notify the channel named **Telegram
-Alert**. To load them on a new machine, create a service-account key
-(Settings → Service accounts), then:
+**Ready-made rules:** `DotFiles/config/signoz/alerts/*.json` holds every alert in
+SigNoz v0.149's `v2alpha1` format. They all notify the channel named **Telegram
+Alert**:
+
+| File | Fires when | Agent |
+|---|---|---|
+| `rate-limit-hit.json` | an `api_error` mentions a rate limit | claude, myclaude |
+| `daily-cost.json` | the day's cost (IST) passes the target | claude, myclaude |
+| `codex-usage-limit.json` | a `codex.sse_event` says "usage limit" | Codex |
+| `antigravity-model-failed.json` | an `antigravity.gen_ai.usage` event has an `error.type` (quota or another non-recoverable error; Antigravity doesn't label quota errors on their own) | Antigravity |
+| `cursor-turn-error.json` | a `cursor.stop` event has `status = 'error'` | Cursor |
+| `blocked-command.json` | the guard or `run` blocked a command | all (toolshelf) |
+| `toolshelf-failures.json` | toolshelf runs keep failing | all (toolshelf) |
+
+To load them on a new machine, create a service-account key (Settings →
+Service accounts), then run the loop below. To add only the new ones, replace
+`*.json` with their names, e.g. `codex-usage-limit.json antigravity-model-failed.json cursor-turn-error.json`:
 
 ```
 use_secret SIGNOZ_API_KEY

@@ -145,16 +145,21 @@ const dashboards = {
   "ai-usage": {
     name: "AI usage: spend, tokens, work",
     description:
-      "Claude Code (claude / myclaude), Codex and Antigravity: cost, tokens, cache, prompts, active time, API latency. " +
-      "Cost is Claude Code's own cost_usd; Codex and Antigravity report tokens only. Days are IST. " +
+      "Claude Code (claude / myclaude), Codex, Antigravity and Cursor: which one you use, cost, tokens, cache, prompts, active time, API latency. " +
+      "Cost is Claude Code's cost_usd and Cursor's list-price estimate; Codex and Antigravity report tokens only. Days are IST. " +
       "Built by DotFiles/config/signoz/dashboards/build.mjs.",
-    tags: ["ai", "claude-code", "codex", "antigravity"],
+    tags: ["ai", "claude-code", "codex", "antigravity", "cursor"],
     sections: [
+      ["Which agent", [
+        [panel("table", "Usage by agent", "claude, myclaude, codex, antigravity and cursor over the range: active IST days, prompts (and share), sessions, model calls, tokens (input excludes cache reads for all), output share, est. cost (Claude's cost_usd and Cursor's list-price estimate only).", [ch("usage_by_agent")]), 12],
+        [panel("bar", "Output tokens per day by agent", "Per IST day, stacked by agent: how much work each one did.", [ch("output_tokens_per_day_by_agent", "{{agent}}")], "short"), 6],
+        [panel("bar", "Prompts per day by agent", "Per IST day, stacked by agent: how often you asked each one.", [ch("prompts_per_day", "{{source}}")], "short"), 6],
+      ]],
       ["Spend", [
         [panel("number", "Cost today (IST)", "Claude Code cost since midnight IST (ignores the time range).", [ch("cost_today")], "currencyUSD"), 3],
         [panel("number", "Cost in range", "Claude Code cost in the selected time range.", [ch("cost_range")], "currencyUSD"), 3],
-        [panel("number", "Prompts in range", "Prompts typed into Claude Code, Codex and Antigravity.", [ch("prompts_range")], "short"), 3],
-        [panel("number", "Sessions in range", "Claude Code sessions plus Codex and Antigravity conversations with at least one prompt.", [ch("sessions_range")], "short"), 3],
+        [panel("number", "Prompts in range", "Prompts typed into Claude Code, Codex, Antigravity and Cursor.", [ch("prompts_range")], "short"), 3],
+        [panel("number", "Sessions in range", "Claude Code sessions plus Codex, Antigravity and Cursor conversations with at least one prompt.", [ch("sessions_range")], "short"), 3],
         [panel("bar", "Cost per day by config", "One bar per IST day, stacked by agent.config.", [ch("cost_per_day", "{{agent_config}}")], "currencyUSD"), 6],
         [panel("time_series", "Cost over time (metric)", "claude_code.cost.usage: Increase / Sum by agent.config. Trails the events by up to 15 s.",
           [metric("claude_code.cost.usage", [resource("agent.config")], "{{agent.config}}")], "currencyUSD"), 6],
@@ -177,9 +182,8 @@ const dashboards = {
         [panel("table", "Prompt cache by config", "cache_hit_pct = cache reads / all input. A drop means something keeps breaking the cache.", [ch("cache_hit")]), 12],
       ]],
       ["Work", [
-        [panel("bar", "Prompts per day by source", "claude, myclaude, codex and antigravity, per IST day: the like-for-like comparison.", [ch("prompts_per_day", "{{source}}")], "short"), 6],
         [panel("time_series", "Active time", "claude_code.active_time.total: user = you typing, cli = Claude working.",
-          [metric("claude_code.active_time.total", [resource("agent.config"), field("type")], "{{agent.config}} · {{type}}")], "s"), 6],
+          [metric("claude_code.active_time.total", [resource("agent.config"), field("type")], "{{agent.config}} · {{type}}")], "s"), 12],
         [panel("table", "API latency by model", "p50/p95 request duration and time to first token (ms).", [ch("api_latency")]), 12],
       ]],
       ["Antigravity", [
@@ -188,6 +192,10 @@ const dashboards = {
         [panel("table", "Antigravity steps", "Agent steps (antigravity.step.completed): count, not finished, p50/p95 duration (ms).", [ch("antigravity_steps")]), 6],
         [panel("table", "Antigravity tools", "Tool calls (antigravity.tool.execution): count, not finished, p50/p95 duration (ms), conversations.", [ch("antigravity_tools")]), 6],
         [panel("table", "Antigravity errors", "CLI errors (e.g. an MCP server that failed to start) and failed model calls (e.g. quota reached).", [ch("antigravity_errors")]), 6],
+      ]],
+      ["Cursor", [
+        [panel("table", "Cursor by model", "Agent turns from Cursor's stop hook (DotFiles/config/cursor/otel-hook.sh): turns, errors, aborted, tokens, Cursor's list-price estimate and what it says it charged.", [ch("cursor_by_model")]), 12],
+        [panel("table", "Cursor by project", "Per workspace folder: prompts, conversations, agent turns, tool calls (shell, MCP, file edits), output tokens.", [ch("cursor_by_project")]), 12],
       ]],
     ],
   },
