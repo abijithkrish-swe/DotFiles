@@ -132,8 +132,11 @@ Who reads it:
   `sandbox-exec` runs) and a smoke test, then swaps it in. Any failure leaves the
   live install alone. `INSTALLED` records the revision.
 - **Server name:** `toolshelf`, so agents see its tools as `mcp__toolshelf__*`.
-- **Update flow:** edit source → commit → `./install.sh`. Agents pick it up on
-  their next start. Manifest edits need no reinstall.
+- **Update flow:** edit source → commit → `./install.sh`. Stdio agents pick it
+  up on their next start (until then, replies say "reconnect toolshelf"); the
+  shared `--http` server restarts at once, after running calls finish (see
+  [toolshelf as one local server](#toolshelf-as-one-local-server-2026-12-11)).
+  Manifest edits need no reinstall.
 
 ### Tools
 
@@ -253,6 +256,91 @@ Use `run(command, cwd, tools: {<one tool>}, mode: "docker", network?: "none" | "
   so the blocklist, which protects them, applies to sandbox mode only.
 - **Colima must already be running.** If it isn't, the error says to run `costart`;
   toolshelf never starts it.
+
+### toolshelf as one local server (2026-12-11)
+
+**Why.** By default every app (Claude Code ×2, Codex, Cursor, the Claude app)
+starts its own stdio toolshelf and keeps it until reconnected. After
+`./install.sh` the old processes go on with the old code, so a fixed bug "comes
+back" (Cursor's Xcode build ran on a process from before the fix). Stdio
+processes now end each reply with a "reconnect toolshelf" note once their
+install is replaced (`src/stale.ts`). The real fix is one shared server that
+launchd keeps running and `install.sh` restarts. It's opt-in: plain
+`./install.sh` still installs stdio only.
+
+**Design.**
+- `node dist/index.js --http` (`src/http.ts`): stateless Streamable HTTP on
+  `127.0.0.1:7341/mcp`, with a fresh MCP server per request. There is no session
+  to lose, so a restart is invisible to the apps.
+- launchd agent `com.toolshelf.mcp` (`~/Library/LaunchAgents/`), made from
+  `launchd/com.toolshelf.mcp.plist.in` by `src/launchd.ts`:
+  - `KeepAlive` and `RunAtLoad`.
+  - `ProcessType Interactive`, so builds aren't throttled.
+  - Log: `~/.local/state/toolshelf/http.log`.
+  - `ExitTimeOut` = the drain time + 60 s.
+- **The environment is toolshelf's own, fixed at install time**, never the
+  calling app's: `HOME`, a fixed `PATH`, non-default `COMPONENTS`/manifest/XDG
+  paths, the proxy (`TOOLSHELF_PROXY`, `https_proxy`/`http_proxy`/`no_proxy`)
+  and `TOOLSHELF_OTLP_ENDPOINT`. Change the proxy → `./install.sh --http-restart`.
+- **Restart** (`install.sh`): it reads `/health` and says how many calls are
+  running. Then `launchctl kill TERM`: the server stops taking requests (new
+  ones get 503), lets running calls finish (up to `TOOLSHELF_HTTP_DRAIN_SEC`,
+  default 900), and exits, and `KeepAlive` starts the new code. `install.sh`
+  waits for a new pid on `/health`. If the plist itself changed, it does
+  bootout + bootstrap instead, because launchd keeps the old definition.
+  `kickstart -k` is not used: its man page doesn't say it waits for
+  `ExitTimeOut`. Plain `./install.sh` restarts the agent too when it's loaded.
+- **Who's calling:** the `X-Toolshelf-Client` and `X-Toolshelf-Config` headers
+  label telemetry per request (`agent.client`, `agent.config`,
+  `toolshelf.transport=http`).
+
+**Security model.**
+- It listens on 127.0.0.1 only. The `Host` header must name it (421 otherwise),
+  which blocks DNS rebinding. Any `Origin` header gets 403, so a web page can't
+  drive it.
+- Every `/mcp` request needs a bearer token: `~/.config/toolshelf/token`, 0600,
+  made on first start. `GET /health` needs no token and returns only
+  `{status, active, pid}`.
+- Sandboxed `run`s can reach localhost (proxy, adb) but can't read
+  `~/.config/toolshelf` (`SECRET_PATHS`), so a build can't call toolshelf.
+- **No app config holds the token:**
+  - Claude Code: HTTP with `headersHelper` = `<install>/bin/toolshelf-headers
+    claude-code <config>`, which reads the file on every connect.
+  - Codex, the Claude app and Cursor: `index.js --bridge --client NAME`, a thin
+    stdio → HTTP forwarder (`src/bridge.ts`) that reads the token file itself.
+    - Codex: the ChatGPT app's Codex shares `~/.codex/config.toml` with the CLI
+      but not the shell's env, so `bearer_token_env_var` gets 401 there.
+    - Cursor: direct HTTP would need the token in `mcp.json`.
+    - The Claude app only starts stdio servers.
+  - The bridge has no state and rarely changes, so it can stay up across server
+    restarts. It replaces `npx mcp-remote`, which rule 2 forbids.
+
+**Switch-over** (the user runs these; agents don't, all blocklisted):
+1. `./install.sh --http`, then `curl -s 127.0.0.1:7341/health`.
+2. `./install.sh --print-config --http` prints, with this machine's paths:
+   - the `claude mcp add-json …` lines for both Claude Code configs (or use
+     `./install.sh --http --register`);
+   - the `codex mcp add … --bridge` line plus the approval and
+     `tool_timeout_sec` lines to add again;
+   - the bridge JSON for the Claude app and for Cursor.
+3. Restart or reconnect each app (`/mcp` in Claude Code).
+
+**Rollback:** `./install.sh --http-uninstall` (bootout, removes the plist,
+keeps the token), then `./install.sh --register` (stdio in Claude Code) and
+restore the stdio entries from `./install.sh --print-config` in Codex, Cursor
+and the Claude app.
+
+**Token rotation:**
+1. Delete `~/.config/toolshelf/token`.
+2. `./install.sh --http-restart`: the server makes a new token on start.
+3. Nothing else: the headers helper and the bridge read the file on every
+   connect or request. Only a hand-made direct-HTTP entry with the token pasted
+   in needs editing.
+
+**Not verified yet:**
+- macOS permission (TCC) prompts for a launchd process doing Simulator,
+  keychain (`IOS=device`) or Desktop/Documents work.
+- Whether Cursor expands `${env:VAR}` in `headers` (moot with the bridge).
 
 ## 5. Agent guardrails
 
