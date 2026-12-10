@@ -7,8 +7,8 @@ ALLOW	python3 - <<'EOF'\nprint(1)\nEOF
 ALLOW	sed -i '' 's/a/b/' x.txt
 ALLOW	node x.js
 ALLOW	docker run --rm alpine true
-PASS	git status
-PASS	ls -la
+ALLOW	git status
+ALLOW	ls -la
 BLOCK	sudo rm -rf /tmp/x
 BLOCK	softwareupdate -ia
 BLOCK	install_copy.sh deploy

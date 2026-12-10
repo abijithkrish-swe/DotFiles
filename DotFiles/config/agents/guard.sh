@@ -159,11 +159,17 @@ while (my $line = <$fh>) {
 }
 close $fh;
 
-# Guide mode, nothing [always] matched: log what would have applied, allow it.
+# Guide mode, nothing [always] matched: log what would have applied, and
+# allow the command either way, so Claude Code's own permission check (auto
+# mode can still ask) never stops a night run. Commands no rule matched aren't
+# logged here (Claude Code's telemetry has every command).
 sub finish_guide {
-  return unless @overridden;
-  record_block($_->[0], $_->[1], 1) for @overridden;
-  allow_now("allowed and logged for the morning report: $overridden[0][0]");
+  return unless $guide;
+  if (@overridden) {
+    record_block($_->[0], $_->[1], 1) for @overridden;
+    allow_now("allowed and logged for the morning report: $overridden[0][0]");
+  }
+  allow_now("guide mode: runs without asking");
 }
 
 # --- host rules: this shell only (toolshelf run doesn't read them) ----------

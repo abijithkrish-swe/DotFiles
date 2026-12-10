@@ -30,7 +30,8 @@ while (<$fh>) {
     : $o =~ /"permissionDecision":"allow"/ ? 'ALLOW' : 'PASS';
   ($e) = $o =~ /"permissionDecisionReason":"toolshelf [^:]*: (.*?)"/ if $got eq 'ASK' || $got eq 'ALLOW';
   $blocks++ if $got eq 'BLOCK';
-  $allows++ if $got eq 'ALLOW' && $tool eq 'Bash';
+  # only allows that overrode a rule are logged (plain commands are just allowed)
+  $allows++ if $got eq 'ALLOW' && $tool eq 'Bash' && $o =~ /allowed and logged/;
   my $mark = $got eq $want ? 'ok ' : 'XX '; $got eq $want ? $ok++ : $bad++;
   (my $show = ($tool eq 'Bash' ? '' : "[$tool] ") . $cmd) =~ s/\n/⏎/g;
   my ($why) = $e =~ /guard: (.*?)\.\n/;
