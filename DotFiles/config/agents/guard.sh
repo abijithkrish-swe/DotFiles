@@ -31,12 +31,58 @@ my $blocklist = $ENV{TOOLSHELF_BLOCKLIST}
 my $input = do { local $/; <STDIN> } // '';
 my $event = eval { JSON::PP->new->utf8->decode($input) } // {};
 my $cmd = eval { $event->{tool_input}{command} } // '';
+my $tool = $event->{tool_name} // 'Bash';
+
+# --- mode: bouncer (default) or guide --------------------------------------
+# ~/.config/agents/mode, written only by the user's `toolshelf_mode` (agents
+# can't edit ~/.config/agents, and the command itself is blocklisted):
+#   mode=guide   until=<epoch>   project=<dir> (repeatable; none = all projects)
+# In guide mode a rule's block or ask becomes "allowed and logged" for the
+# morning report, except rules tagged [always] (secrets, the guardrails, sudo).
+# Expired or unreadable means bouncer. Docs/AgentComponents.md, "Guide mode".
+sub guide_active {
+  my $f = $ENV{TOOLSHELF_MODE_FILE}
+    || ($ENV{XDG_CONFIG_HOME} || "$ENV{HOME}/.config") . "/agents/mode";
+  open(my $mf, '<', $f) or return 0;
+  my (%m, @projects);
+  while (<$mf>) {
+    chomp;
+    next unless /^\s*(\w+)\s*=\s*(.*?)\s*$/;
+    if ($1 eq 'project') { push @projects, $2 } else { $m{$1} = $2 }
+  }
+  close $mf;
+  return 0 unless ($m{mode} // '') eq 'guide' && ($m{until} // 0) =~ /^\d+$/ && $m{until} > time;
+  return 1 unless @projects;
+  my $cwd = $event->{cwd} // '';
+  for my $p (@projects) { $p =~ s{/+$}{}; return 1 if $cwd eq $p || index($cwd, "$p/") == 0 }
+  return 0;
+}
+my $guide = guide_active();
+
+# Tells Claude Code to run the tool without asking (guide mode only).
+sub allow_now {
+  my ($why) = @_;
+  print JSON::PP->new->utf8->encode({ hookSpecificOutput => {
+    hookEventName => 'PreToolUse', permissionDecision => 'allow',
+    permissionDecisionReason => "toolshelf guide mode: $why",
+  } }), "\n";
+  exit 0;
+}
+
+# Any tool other than Bash (the hook is also on mcp__toolshelf__run): no
+# opinion in bouncer mode; in guide mode skip Claude Code's "ask" for it, so a
+# night run doesn't wait for the user. toolshelf itself still checks and logs.
+if ($tool ne 'Bash') {
+  allow_now("$tool runs without asking; toolshelf checks and logs it") if $guide;
+  exit 0;
+}
 exit 0 if $cmd eq '';
 
-# One JSON line per blocked command, for toolshelf_report. Best effort: a
-# logging failure never changes the decision.
+# One JSON line per blocked command (or, in guide mode, per command that
+# would have been blocked), for toolshelf_report and the guide-mode report.
+# Best effort: a logging failure never changes the decision.
 sub record_block {
-  my ($reason, $match) = @_;
+  my ($reason, $match, $allowed) = @_;
   eval {
     my $dir = $ENV{TOOLSHELF_STATE}
       || ($ENV{XDG_STATE_HOME} || "$ENV{HOME}/.local/state") . "/toolshelf";
@@ -50,12 +96,14 @@ sub record_block {
       command => substr($cmd, 0, 2000),
       cwd     => $event->{cwd} // '',
       session => $event->{session_id} // '',
+      ($allowed ? (guide => JSON::PP::true, action => 'allowed') : ()),
     };
     open(my $log, '>>', "$dir/blocked.jsonl") or die;
     print $log JSON::PP->new->utf8->canonical->encode($rec), "\n";
     close $log;
   };
 }
+my @overridden;   # guide mode: [reason, match] of rules that would have applied
 
 # Drop heredoc bodies that are data, keep ones that are executed.
 my $shell_rx = qr/(?:^|[\s;&|(`])(?:sh|bash|zsh|python3?|perl|ruby|node|eval|source|\.)(?:\s|$)|\|\s*(?:sudo\s+)?(?:sh|bash|zsh)\b/;
@@ -82,13 +130,21 @@ open(my $fh, '<:encoding(UTF-8)', $blocklist) or do {
 };
 
 sub block {
-  my ($reason, $match) = @_;
+  my ($reason, $match, $always) = @_;
   record_block($reason, $match);
   print STDERR "Blocked by toolshelf guard: $reason.\n"
     . "Matched: $match\n"
+    . ($guide && $always ? "(Guide mode is on, but it never relaxes this rule.)\n" : "")
     . "If it is really needed, ask the user to run it themselves. For a missing "
     . "tool version, use the toolshelf request_component tool.\n";
   exit 2;
+}
+
+# A rule applies: block, or in guide mode note it and go on (unless [always]).
+sub apply {
+  my ($reason, $match, $always) = @_;
+  if ($guide && !$always) { push @overridden, [$reason, $match]; return }
+  block($reason, $match, $always);
 }
 
 while (my $line = <$fh>) {
@@ -97,15 +153,23 @@ while (my $line = <$fh>) {
   my ($re, $reason) = split / ## /, $line, 2;
   $re =~ s/\s+$//;
   $reason //= 'blocked by policy';
+  my $always = $reason =~ s/^\[always\]\s*//;
   my $rx = eval { qr/$re/ } or next;
-  block($reason, $&) if $code =~ $rx;
+  apply($reason, $&, $always) if $code =~ $rx;
 }
 close $fh;
+
+# Guide mode, nothing [always] matched: log what would have applied, allow it.
+sub finish_guide {
+  return unless @overridden;
+  record_block($_->[0], $_->[1], 1) for @overridden;
+  allow_now("allowed and logged for the morning report: $overridden[0][0]");
+}
 
 # --- host rules: this shell only (toolshelf run doesn't read them) ----------
 # AGENT_HOST_RULES=off turns them off on a machine where the agent has full
 # access. Why each rule exists: Docs/AgentComponents.md, "Host rules".
-exit 0 if lc($ENV{AGENT_HOST_RULES} // '') eq 'off';
+if (lc($ENV{AGENT_HOST_RULES} // '') eq 'off') { finish_guide(); exit 0 }
 
 my $host_rules = $ENV{TOOLSHELF_HOST_RULES}
   || ($ENV{XDG_CONFIG_HOME} || "$ENV{HOME}/.config") . "/agents/host-rules.txt";
@@ -134,10 +198,12 @@ while (my $line = <$hf>) {
   my $rx = eval { qr/$re/m } or next;
   next unless $host_code =~ $rx;
   (my $m = $&) =~ s/^[\s;&|(`]+//;
+  if ($guide) { push @overridden, [$reason, $m]; next }   # block or ask: noted
   if ($is_ask) { push @ask, "$reason (matched: $m)"; next }
   block($reason, $m);
 }
 close $hf;
+finish_guide();
 
 # ask: Claude Code shows the user a confirmation, even in auto mode.
 if (@ask) {

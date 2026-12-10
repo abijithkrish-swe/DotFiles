@@ -50,6 +50,14 @@ check "agents exits 0 with both configs"           "(( rc == 0 ))"
 check "telemetry label for claude-personal is myclaude" "grep -q '\"OTEL_RESOURCE_ATTRIBUTES\": \"agent.config=myclaude\"' $h/.config/claude-personal/settings.json"
 check "the user's own env keys are kept"           "grep -q '\"MY_OWN_VAR\": \"keep-me\"' $h/.config/claude-personal/settings.json"
 check "a re-run changes nothing"                   "[[ \"\$(cd $repo && HOME=$h sh install_copy.sh agents 2>&1 | grep -c 'env\\.')\" == 0 ]]"
+# retired entries go; the user's own deny entries stay; guard hook covers toolshelf run (guide mode)
+print -r -- '{"permissions": {"deny": ["Bash(brew install:*)", "Bash(my-own:*)", "Bash(sudo:*)"]}}' >| $h/.config/claude-personal/settings.json
+out=$(cd $repo && HOME=$h sh install_copy.sh agents 2>&1); rc=$?
+check "retired deny entries are removed"           "! grep -q 'brew install' $h/.config/claude-personal/settings.json"
+check "the user's own deny entries are kept"       "grep -q 'Bash(my-own:\\*)' $h/.config/claude-personal/settings.json"
+check "sudo deny stays (not retired)"              "grep -q 'Bash(sudo:\\*)' $h/.config/claude-personal/settings.json"
+check "the guard hook also covers toolshelf run"   "grep -q 'Bash|mcp__toolshelf__run' $h/.config/claude-personal/settings.json"
+check "the retired note isn't copied into settings" "! grep -q '\"retired\"' $h/.config/claude-personal/settings.json"
 rm -rf $h/.claude $h/.config/claude-personal
 out=$(cd $repo && HOME=$h sh install_copy.sh agents 2>&1); rc=$?
 check "agents exits 0 with no Claude config at all" "(( rc == 0 ))"

@@ -888,6 +888,14 @@ for k, items in f.get("permissions", {}).items():
         if item not in lst:
             lst.append(item)
             changes.append(f"permissions.{k} + {item}")
+# Entries we once added and no longer want ("retired" in the fragment): the
+# merge only ever adds, so these are removed explicitly. Others' entries stay.
+for k, items in f.get("retired", {}).get("permissions", {}).items():
+    lst = perm.get(k, [])
+    for item in items:
+        while item in lst:
+            lst.remove(item)
+            changes.append(f"permissions.{k} - {item}  (retired)")
 hooks = cur.setdefault("hooks", {})
 for event, entries in f.get("hooks", {}).items():
     lst = hooks.setdefault(event, [])

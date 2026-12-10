@@ -77,6 +77,24 @@ Project requirements
       toolshelf's, so agents' iOS builds need it off. Global (all your Xcode
       builds too); turn it back on when agents aren't doing iOS work.
 
+Modes: bouncer (normal) and guide (trusted night runs)
+------------------------------------------------------
+  toolshelf_mode                       status
+  toolshelf_mode guide                 until 08:00, all projects
+  toolshelf_mode guide --until +6h --project ~/Projects/Personal/BMark
+  toolshelf_mode bouncer               back to normal + the morning report
+  toolshelf_mode report [ID]           show a report again
+  Guide: commands the guard or `run` would refuse run anyway and are logged
+    (blocked.jsonl, guide=true). [always] rules still block: sudo, writing the
+    guardrails, install_copy/claude mcp/codex mcp, Xcode settings, this
+    command. The sandbox and the secret denies don't change. Claude Code's
+    "ask" for toolshelf run is skipped too.
+  Report: every overridden command (grouped) and every install/removal since
+    guide mode started, with the command that undoes it; also a Telegram alert
+    (alerts/guide-mode-report.json). Expired guide mode reports in the next shell.
+  Agents can't switch modes: the mode file is in ~/.config/agents and the
+    command is blocklisted.
+
 Doing it yourself: dockrun
 --------------------------
 Same idea as docker mode, from your shell: for open-source tools and repos

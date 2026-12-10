@@ -134,6 +134,10 @@ Never hardcode secrets; use the vault or environment variables.
   - `syncc` — stash, pull --rebase current branch, stash pop
   - `syncs` — stash, update master, rebase current onto master, stash pop
 
+### toolshelf modes (`69-toolshelf-mode.zsh`)
+
+`toolshelf_mode [status | guide [--until 08:00|+8h] [--project DIR]... | bouncer | report [ID]]`. **Bouncer** (normal): the guard hook and toolshelf `run` refuse blocklisted commands. **Guide** (trusted night runs; default until the next 08:00, all projects): those commands run and are logged (`blocked.jsonl`, `guide: true`), and the guard also skips Claude Code's ask on `mcp__toolshelf__run`. Blocklist rules tagged `[always]` still block (sudo, guardrail writes, config CLIs, Xcode settings, `toolshelf_mode`), and the sandbox and secret denies don't change. Starting guide mode snapshots what's installed. Ending it (`bouncer`, or the first shell after it expires) writes a report: overridden commands, plus installs and removals with their undo commands, and sends a Telegram alert. State: `~/.config/agents/mode` (agents can't write it, and the command is blocklisted). Design and the full table: `Docs/AgentComponents.md`, "Guide mode". Tests: `zsh -f tests/agents/guide-test.sh`, `zsh -f tests/agents/toolshelf-mode-test.zsh`.
+
 ### Xcode (`66-xcode.zsh`)
 
 `xcode_spm_sandbox [on|off|status]`: SwiftPM's own sandbox (for package manifests and plugins) can't start inside toolshelf's, so agents' iOS builds need it `off`. It's a global Xcode setting, with no per-project form, and while it's off your own Xcode builds run manifests and plugins unsandboxed too. Turn it `on` when agents aren't doing iOS work. Agents can't change it (blocklisted, with `defaults write com.apple.dt.Xcode`).

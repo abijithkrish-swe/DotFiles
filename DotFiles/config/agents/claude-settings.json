@@ -42,17 +42,6 @@
     ],
     "deny": [
       "Bash(sudo:*)",
-      "Bash(brew install:*)",
-      "Bash(brew upgrade:*)",
-      "Bash(brew reinstall:*)",
-      "Bash(npm install -g:*)",
-      "Bash(npm i -g:*)",
-      "Bash(pip install:*)",
-      "Bash(pip3 install:*)",
-      "Bash(rustup:*)",
-      "Bash(cargo install:*)",
-      "Bash(sdk install:*)",
-      "Bash(nvm install:*)",
       "Bash(softwareupdate:*)",
       "Edit(~/.config/agents/**)",
       "Edit(~/.config/components/**)",
@@ -68,10 +57,28 @@
       "Read(~/.codex/auth.json)"
     ]
   },
+  "retired": {
+    "_why": "Removed from settings.json by install_copy.sh agents. Claude Code enforces deny rules itself, so guide mode (toolshelf_mode) couldn't relax these install denies; guard.sh blocks the same commands in bouncer mode and logs them in guide mode.",
+    "permissions": {
+      "deny": [
+        "Bash(brew install:*)",
+        "Bash(brew upgrade:*)",
+        "Bash(brew reinstall:*)",
+        "Bash(npm install -g:*)",
+        "Bash(npm i -g:*)",
+        "Bash(pip install:*)",
+        "Bash(pip3 install:*)",
+        "Bash(rustup:*)",
+        "Bash(cargo install:*)",
+        "Bash(sdk install:*)",
+        "Bash(nvm install:*)"
+      ]
+    }
+  },
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Bash",
+        "matcher": "Bash|mcp__toolshelf__run",
         "hooks": [
           {
             "type": "command",

@@ -3,7 +3,10 @@
 # `run` tool and (step 4) the Claude Code PreToolUse hook.
 # Deployed to ~/.config/agents/blocklist.txt. Design: Docs/AgentComponents.md
 #
-# Format: <regex> ## <reason shown to the agent>
+# Format: <regex> ## [always] <reason shown to the agent>
+#   - [always] (optional): enforced in guide mode too (secrets, the guardrails,
+#     sudo, the config commands). Every other rule is only noted in guide mode:
+#     the command runs and is logged for the morning report (toolshelf_mode).
 #   - Perl/JavaScript regex syntax, matched case-sensitively against the
 #     whole command string. Anchor words with (^|[\s;&|(`]) so paths like
 #     .venv/bin/pip don't match bare `pip`.
@@ -13,8 +16,8 @@
 # --- system package managers ------------------------------------------------
 (^|[\s;&|(`])brew\s+(install|reinstall|upgrade|update|tap|bundle|link|uninstall|remove|rm)\b ## Homebrew changes system tools — ask the user
 (^|[\s;&|(`])port\s+(install|upgrade|selfupdate)\b ## MacPorts changes system tools — ask the user
-(^|[\s;&|(`])sudo\b ## sudo is never allowed for agents
-(^|[\s;&|(`])softwareupdate\b ## OS updates are the user's call
+(^|[\s;&|(`])sudo\b ## [always] sudo is never allowed for agents
+(^|[\s;&|(`])softwareupdate\b ## [always] OS updates are the user's call
 xcode-select\s+--install ## installing Xcode tools is the user's call
 (^|[\s;&|(`])(\S*/)?colima\s+(start|stop|restart|delete|prune|ssh)\b ## Colima is the user's to start and stop: ask them to run costart (agents check it with toolshelf colima_status and use run with mode "docker")
 
@@ -52,17 +55,18 @@ org\.gradle\.java\.installations\.auto-download=true ## Gradle must not auto-pro
 # path-based write rules below can't see it. An agent could otherwise edit the
 # repo copy of the guardrails and apply it itself. Read-only verbs stay allowed
 # (install_copy.sh backup list/show, claude mcp list/get, claude config get/list).
-install_copy\.sh\s+(deploy|sync|agents|identity|backup\s+restore)\b ## install_copy.sh deploy/sync/agents/identity/restore change your home and agent configs — the user runs them (agents edit the repo and print the command)
-install\.sh\s+([^;&|\n]*\s)?--register\b ## toolshelf install.sh --register rewrites Claude Code configs — the user runs it
-(^|[\s;&|(`])(\S*/)?claude\s+(mcp\s+(add|add-json|add-from-claude-desktop|remove)|config\s+(set|add|remove))\b ## claude mcp add/remove and claude config set change Claude Code configs — the user runs them
-(^|[\s;&|(`])(\S*/)?codex\s+mcp\s+(add|remove)\b ## codex mcp add/remove changes Codex's config — the user runs it
-(^|[\s;&|(`])(xcode_spm_sandbox\s+(on|off)\b|(\S*/)?defaults\s+(write|delete|import)\s+com\.apple\.dt\.(Xcode|xcodebuild)\b) ## Xcode's settings (e.g. SwiftPM's sandbox) are the user's: ask them to run xcode_spm_sandbox on|off
+install_copy\.sh\s+(deploy|sync|agents|identity|backup\s+restore)\b ## [always] install_copy.sh deploy/sync/agents/identity/restore change your home and agent configs — the user runs them (agents edit the repo and print the command)
+install\.sh\s+([^;&|\n]*\s)?--register\b ## [always] toolshelf install.sh --register rewrites Claude Code configs — the user runs it
+(^|[\s;&|(`])(\S*/)?claude\s+(mcp\s+(add|add-json|add-from-claude-desktop|remove)|config\s+(set|add|remove))\b ## [always] claude mcp add/remove and claude config set change Claude Code configs — the user runs them
+(^|[\s;&|(`])(\S*/)?codex\s+mcp\s+(add|remove)\b ## [always] codex mcp add/remove changes Codex's config — the user runs it
+(^|[\s;&|(`])toolshelf_mode\s+(guide|bouncer)\b ## [always] switching guard modes is the user's: ask them to run toolshelf_mode
+(^|[\s;&|(`])(xcode_spm_sandbox\s+(on|off)\b|(\S*/)?defaults\s+(write|delete|import)\s+com\.apple\.dt\.(Xcode|xcodebuild)\b) ## [always] Xcode's settings (e.g. SwiftPM's sandbox) are the user's: ask them to run xcode_spm_sandbox on|off
 
 # --- the rules themselves ------------------------------------------------------
 # Writing (> >> tee cp mv rm ln chmod sed -i perl -i …) to the guardrails, the
 # approved-versions manifest or Claude's settings. Reads (cat, grep, cmp) pass.
 # The user changes these in the dotfiles repo and deploys with install_copy.sh.
 # Claude's Edit/Write tools are denied on the same paths in claude-settings.json.
-(>>?\|?|(^|[\s;&|(`])(tee|cp|mv|rm|ln|chmod|chown|truncate|install|rsync|dd)\b|(^|[\s;&|(`])sed\s+(-\S+\s+)*-i|(^|[\s;&|(`])perl\s+-\S*i)[^\n;&|]*(\.config/|XDG_CONFIG_HOME\}?/)(agents|components)/ ## the agent rules and the approved-versions manifest are the user's to change (in the dotfiles repo)
-(>>?\|?|(^|[\s;&|(`])(tee|cp|mv|rm|ln|chmod|chown|truncate|install|rsync|dd)\b|(^|[\s;&|(`])sed\s+(-\S+\s+)*-i|(^|[\s;&|(`])perl\s+-\S*i)[^\n;&|]*(\.claude|claude-personal)/settings(\.local)?\.json ## Claude Code settings are the user's to change
-(>>?\|?|(^|[\s;&|(`])(tee|cp|mv|rm|ln|chmod|chown|truncate|install|rsync|dd)\b|(^|[\s;&|(`])sed\s+(-\S+\s+)*-i|(^|[\s;&|(`])perl\s+-\S*i)[^\n;&|]*(\.codex/(AGENTS\.md|config\.toml|rules/)|Application(\\ | )Support/Claude/claude_desktop_config\.json|\.cursor/mcp\.json) ## the other agent apps' rules and MCP configs (Codex / ChatGPT, Claude app, Cursor) are the user's to change
+(>>?\|?|(^|[\s;&|(`])(tee|cp|mv|rm|ln|chmod|chown|truncate|install|rsync|dd)\b|(^|[\s;&|(`])sed\s+(-\S+\s+)*-i|(^|[\s;&|(`])perl\s+-\S*i)[^\n;&|]*(\.config/|XDG_CONFIG_HOME\}?/)(agents|components)/ ## [always] the agent rules and the approved-versions manifest are the user's to change (in the dotfiles repo)
+(>>?\|?|(^|[\s;&|(`])(tee|cp|mv|rm|ln|chmod|chown|truncate|install|rsync|dd)\b|(^|[\s;&|(`])sed\s+(-\S+\s+)*-i|(^|[\s;&|(`])perl\s+-\S*i)[^\n;&|]*(\.claude|claude-personal)/settings(\.local)?\.json ## [always] Claude Code settings are the user's to change
+(>>?\|?|(^|[\s;&|(`])(tee|cp|mv|rm|ln|chmod|chown|truncate|install|rsync|dd)\b|(^|[\s;&|(`])sed\s+(-\S+\s+)*-i|(^|[\s;&|(`])perl\s+-\S*i)[^\n;&|]*(\.codex/(AGENTS\.md|config\.toml|rules/)|Application(\\ | )Support/Claude/claude_desktop_config\.json|\.cursor/mcp\.json) ## [always] the other agent apps' rules and MCP configs (Codex / ChatGPT, Claude app, Cursor) are the user's to change

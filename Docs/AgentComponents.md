@@ -687,6 +687,79 @@ and `DART_SUPPRESS_ANALYTICS`, but Dart still touches
 `~/.dart-tool/dart-flutter-telemetry-session.json` unless analytics is off.
 The user runs `flutter --disable-analytics` and `dart --disable-analytics` once.
 
+### Guide mode (2026-12-11)
+
+toolshelf is normally a **bouncer**: the guard hook and `run` refuse
+blocklisted commands. For trusted night runs, the user wanted it to act only
+as a **guide**: agents get the same guidance, but nothing stops them. Every
+command that would have been refused is logged, and the next morning a report
+lists those commands and everything that got installed. The user then cleans
+up and switches back.
+
+**Switching** (only the user can):
+- `toolshelf_mode guide [--until 08:00|+8h] [--project DIR]...` (default:
+  until the next 08:00, all projects), `toolshelf_mode bouncer`, and
+  `toolshelf_mode` for the status (`69-toolshelf-mode.zsh`).
+- The state is `~/.config/agents/mode` (`mode=guide`, `until=<epoch>`,
+  `project=<dir>` lines). Agents can't edit `~/.config/agents`, and the
+  blocklist stops them running `toolshelf_mode`.
+- Expired or missing means bouncer. Guide mode ends on its own, and the next
+  interactive shell writes the report.
+
+**What changes in guide mode:**
+
+| Check | Bouncer | Guide |
+|---|---|---|
+| Blocklist rule (guard hook, `run`) | refused | runs; logged with `guide: true, action: allowed` |
+| Blocklist rule tagged `[always]` | refused | **still refused** |
+| Host rules (python3, `sed -i`, direct node …) | refused | runs; logged |
+| Host "ask" rules (docker run/build …) | asks the user | runs; logged |
+| Claude Code's "ask" on `mcp__toolshelf__run` | asks the user | allowed by the guard hook (matcher `Bash\|mcp__toolshelf__run`) |
+| toolshelf sandbox, secret denies (`Read`/`Edit` rules) | on | **on** |
+
+`[always]` rules cover sudo, `softwareupdate`, writing the guardrails (agent
+rules, the manifest, Claude/Codex/Cursor configs), the commands that rewrite
+agent configs (`install_copy.sh`, `install.sh --register`, `claude mcp`,
+`claude config`, `codex mcp`), Xcode's settings and `toolshelf_mode` itself.
+Without these, one night run could switch the bouncer off for good.
+
+**Claude's install `deny` rules were retired** (brew, `npm -g`, pip, rustup,
+cargo install …). Claude Code enforces settings `deny` rules itself, so no
+mode could relax them. The guard blocks the same commands in bouncer mode and
+logs them in guide mode. `claude-settings.json` lists them under `"retired"`,
+and `install_copy.sh agents` removes them; the merge otherwise only adds. The
+`sudo` and `softwareupdate` denies stay.
+
+**The morning report** (`toolshelf_mode bouncer`, or the first shell after
+expiry; saved in `~/.local/state/toolshelf/guide/<id>/report.txt`):
+1. **Commands bouncer mode would have refused,** grouped by reason, with the
+   source (guard or `run`), project and command, from `blocked.jsonl`.
+2. **Installed while guide mode was on,** with the command that undoes each one.
+   The installed-software snapshot taken at start (`before.txt`) is compared
+   with one taken at the end (`after.txt`). It covers Homebrew formulae and
+   casks, global npm packages per Node, pip (system `--user` and each Python
+   component), pipx, uv tools, cargo/go/`~/.local/bin` binaries,
+   `~/Components`, `/Applications`, `~/Library/LaunchAgents` and Docker images.
+3. **Removed or upgraded away.**
+
+It also sends a `toolshelf.guide_report` event to SigNoz, and the alert
+`alerts/guide-mode-report.json` sends its one-line summary to Telegram.
+
+**Other apps:**
+- **Cursor** runs Claude's hooks from `~/.claude/settings.json`, so the guard
+  applies there too. Its own approval prompt for MCP tools is separate: add
+  `toolshelf:*` to Cursor's "MCP Allowlist" (format `server:tool`).
+- **Codex** doesn't run the guard. Its runs go through toolshelf `run` (guide
+  mode applies), but Codex's own approval setting for `run` still asks.
+
+Tests:
+- `zsh -f tests/agents/guide-test.sh`: the guard in guide mode, limited to
+  projects, expired, and with no mode file.
+- `zsh -f tests/agents/toolshelf-mode-test.zsh`: switching, the report and the
+  expiry, in a throwaway home.
+- toolshelf: `test/server.test.mjs` ("guide mode") and `test/blocklist.test.mjs`
+  (`[always]`).
+
 ### Docker for a project's own image (2026-12-10)
 
 BMark's agent needed to `docker build` its tester image and `docker run` it to
