@@ -60,14 +60,11 @@ if [ -d "$HOME/.local/bin" ] && ls "$HOME/.local/bin"/* &>/dev/null; then
   fi
 fi
 
-# Codex CLI: the copy inside the ChatGPT app (updates with the app, nothing to
-# install). It shares ~/.codex/config.toml with the app: toolshelf MCP,
-# approvals, [otel] and trusted projects apply to both.
-if ! whence -p codex >/dev/null; then
-  _codex_app_cli=/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex
-  [ -x "$_codex_app_cli" ] && alias codex="$_codex_app_cli"
-  unset _codex_app_cli
-fi
+# Codex CLI: `codex` is a function in 69-toolshelf-mode.zsh. It runs the codex
+# on PATH, or the copy inside the ChatGPT app (updates with the app, nothing to
+# install), and adds one-off approval settings while guide mode is on. It
+# shares ~/.codex/config.toml with the app: toolshelf MCP, approvals, [otel]
+# and trusted projects apply to both.
 
 # Main cache dir for Zsh-related state
 export ZSH_CACHE_DIR="$HOME/.zshcache"

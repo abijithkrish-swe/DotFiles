@@ -42,6 +42,19 @@ check "report: removed git"                    "[[ \$out == *'Removed or upgrade
 check "report: saved, and shown again"         "[[ \$(toolshelf_mode report) == *'wget 1.25'* ]]"
 out=$(toolshelf_mode bouncer 2>&1);            check "bouncer twice: no second report" "[[ \$out == 'Already in bouncer mode.' ]]"
 
+# codex: adds the one-off approval settings only while guide mode covers the folder
+mkdir -p $T/bin; print -r -- '#!/bin/sh
+echo "$@"' > $T/bin/codex; chmod +x $T/bin/codex
+commands[codex]=$T/bin/codex
+toolshelf_mode guide --until +1h --project $T/proj >/dev/null
+out=$(cd $T/proj && codex exec hi 2>/dev/null)
+check "codex in a guide-mode project: run approval + never ask" "[[ \$out == *'tools.run.approval_mode=\"approve\"'*'approval_policy=\"never\"'*'exec hi'* ]]"
+out=$(cd $T && codex exec hi 2>/dev/null)
+check "codex outside the guide-mode project: unchanged" "[[ \$out == 'exec hi' ]]"
+toolshelf_mode bouncer >/dev/null
+out=$(cd $T/proj && codex exec hi 2>/dev/null)
+check "codex in bouncer mode: unchanged"       "[[ \$out == 'exec hi' ]]"
+
 # expired guide mode: the next interactive shell reports once
 toolshelf_mode guide --until +1m >/dev/null
 sed -i '' "s/^until=.*/until=$(( $(date +%s) - 5 ))/" $XDG_CONFIG_HOME/agents/mode

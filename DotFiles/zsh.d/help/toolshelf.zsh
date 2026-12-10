@@ -55,8 +55,9 @@ Agent rules
   One file: ~/.config/agents/AGENTS.md (repo: DotFiles/config/agents/AGENTS.md).
   Claude Code imports it; toolshelf sends it to every other app (Claude app,
   Codex / ChatGPT …) when they connect. Edit in the repo, deploy, reconnect.
-  codex                     # Codex CLI = the ChatGPT app's own copy (alias when no
-                            # codex is on PATH); same ~/.codex/config.toml as the app
+  codex                     # Codex CLI (the ChatGPT app's own copy unless codex is on
+                            # PATH); same ~/.codex/config.toml as the app. In guide mode
+                            # it starts with toolshelf run auto-approved and never asks
   Written in ASD-STE100 style, kept under 1600 bytes:
   perl tests/agents/agents-md-test.pl
 
@@ -94,6 +95,10 @@ Modes: bouncer (normal) and guide (trusted night runs)
     (alerts/guide-mode-report.json). Expired guide mode reports in the next shell.
   Agents can't switch modes: the mode file is in ~/.config/agents and the
     command is blocklisted.
+  Per app: Claude Code and Cursor (guard hook) need nothing. Start `codex` in
+    the terminal after `toolshelf_mode guide`: it adds one-off settings so
+    toolshelf run and Codex don't stop to ask (config.toml unchanged). Codex in
+    the ChatGPT app isn't covered. Cursor: add toolshelf:* to its MCP Allowlist once.
 
 Doing it yourself: dockrun
 --------------------------

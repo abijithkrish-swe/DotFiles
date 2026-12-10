@@ -749,8 +749,17 @@ It also sends a `toolshelf.guide_report` event to SigNoz, and the alert
 - **Cursor** runs Claude's hooks from `~/.claude/settings.json`, so the guard
   applies there too. Its own approval prompt for MCP tools is separate: add
   `toolshelf:*` to Cursor's "MCP Allowlist" (format `server:tool`).
-- **Codex** doesn't run the guard. Its runs go through toolshelf `run` (guide
-  mode applies), but Codex's own approval setting for `run` still asks.
+- **Codex** doesn't run the guard. Its runs go through toolshelf `run`, so
+  guide mode applies to them, but Codex's own approval for `run` is set to
+  "prompt" in `config.toml`. The `codex` zsh function (`69-toolshelf-mode.zsh`)
+  covers this. When guide mode is on for the current folder, it starts the CLI
+  with one-off overrides:
+  `-c 'mcp_servers.toolshelf.tools.run.approval_mode="approve"'` and
+  `-c 'approval_policy="never"'`. The second means Codex never asks; a command
+  its sandbox refuses fails back to the agent instead. `config.toml` isn't
+  edited, and other launches are unchanged. Codex 0.174 rejects a bad value
+  for that key, so the key name is checked. Codex inside the ChatGPT app
+  isn't covered; change its approval there if needed.
 
 Tests:
 - `zsh -f tests/agents/guide-test.sh`: the guard in guide mode, limited to

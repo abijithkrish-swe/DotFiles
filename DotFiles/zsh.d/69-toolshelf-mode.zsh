@@ -28,6 +28,37 @@ _TSM_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/agents/mode"
 _TSM_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/toolshelf/guide"
 
 _tsm_get() { [[ -f $_TSM_FILE ]] && sed -n "s/^$1=//p" $_TSM_FILE | head -1; }
+
+# Is guide mode on (not expired) for this folder (default: $PWD)? Same rule as
+# guard.sh and toolshelf: no project= lines means every folder.
+_tsm_guide_on() {
+  emulate -L zsh
+  [[ $(_tsm_get mode) == guide ]] || return 1
+  local u=$(_tsm_get until) dir=${1:-$PWD} p
+  [[ $u == <-> && $u -gt $(date +%s) ]] || return 1
+  local -a projects; projects=(${(f)"$(sed -n 's/^project=//p' $_TSM_FILE)"})
+  (( $#projects )) || return 0
+  dir=${dir:A}
+  for p in $projects; do [[ $dir == $p || $dir == $p/* ]] && return 0; done
+  return 1
+}
+
+# codex: in guide mode (for this folder), Codex shouldn't stop at night either.
+# One-off settings for this launch only (config.toml is unchanged):
+#   toolshelf's run tool runs without asking (toolshelf still checks and logs);
+#   approval_policy=never: Codex never asks; a command its own sandbox refuses
+#   fails back to the agent instead (stricter, not looser).
+# The ChatGPT app's Codex doesn't go through this: change its approval there.
+codex() {
+  local bin=${commands[codex]:-/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex}
+  [[ -x $bin ]] || { print -u2 "codex: not found"; return 127; }
+  if _tsm_guide_on; then
+    print -u2 "codex: guide mode until $(date -r $(_tsm_get until) +%H:%M): toolshelf run and Codex won't stop to ask"
+    "$bin" -c 'mcp_servers.toolshelf.tools.run.approval_mode="approve"' -c 'approval_policy="never"' "$@"
+  else
+    "$bin" "$@"
+  fi
+}
 # Prefix each input line with "<section><TAB>" (awk: macOS sed has no \t).
 _tsm_tag() { awk -v s="$1" 'NF {print s "\t" $0}'; }
 
