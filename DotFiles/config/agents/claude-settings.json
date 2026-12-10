@@ -37,9 +37,6 @@
       "Bash(defaults read *)",
       "Bash(sips -g *)"
     ],
-    "ask": [
-      "mcp__toolshelf__run"
-    ],
     "deny": [
       "Bash(sudo:*)",
       "Bash(softwareupdate:*)",
@@ -58,7 +55,7 @@
     ]
   },
   "retired": {
-    "_why": "Removed from settings.json by install_copy.sh agents. Claude Code enforces deny rules itself, so guide mode (toolshelf_mode) couldn't relax these install denies; guard.sh blocks the same commands in bouncer mode and logs them in guide mode.",
+    "_why": "Removed from settings.json by install_copy.sh agents. Claude Code enforces deny and ask rules over a hook's allow, so guide mode (toolshelf_mode) couldn't relax them: guard.sh blocks the install commands in bouncer mode and logs them in guide mode, and asks before every toolshelf run in bouncer mode (allows it in guide mode).",
     "permissions": {
       "deny": [
         "Bash(brew install:*)",
@@ -72,6 +69,9 @@
         "Bash(cargo install:*)",
         "Bash(sdk install:*)",
         "Bash(nvm install:*)"
+      ],
+      "ask": [
+        "mcp__toolshelf__run"
       ]
     }
   },

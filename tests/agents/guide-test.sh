@@ -16,12 +16,12 @@ run tests/agents/guide-cases.txt
 
 echo "== guide mode limited to /test: other projects stay in bouncer mode"
 printf 'mode=guide\nuntil=%s\nproject=/test\n' $(( $(date +%s) + 3600 )) > $T/mode
-printf '%s\n' 'ALLOW	brew install jq' 'BLOCK	cwd=/elsewhere brew install jq' 'ALLOW	cwd=/test/sub/dir pip install x' 'BLOCK	cwd=/testing pip install x' 'PASS	tool=mcp__toolshelf__run cwd=/elsewhere npm test' > $T/scoped.txt
+printf '%s\n' 'ALLOW	brew install jq' 'BLOCK	cwd=/elsewhere brew install jq' 'ALLOW	cwd=/test/sub/dir pip install x' 'BLOCK	cwd=/testing pip install x' 'ASK	tool=mcp__toolshelf__run cwd=/elsewhere npm test' > $T/scoped.txt
 run $T/scoped.txt
 
 echo "== expired guide mode = bouncer"
 printf 'mode=guide\nuntil=%s\n' $(( $(date +%s) - 60 )) > $T/mode
-printf '%s\n' 'BLOCK	brew install jq' 'PASS	tool=mcp__toolshelf__run npm test' 'ASK	docker run --rm alpine true' > $T/expired.txt
+printf '%s\n' 'BLOCK	brew install jq' 'ASK	tool=mcp__toolshelf__run npm test' 'ASK	docker run --rm alpine true' > $T/expired.txt
 run $T/expired.txt
 
 echo "== no mode file = bouncer"

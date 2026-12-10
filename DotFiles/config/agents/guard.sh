@@ -69,11 +69,18 @@ sub allow_now {
   exit 0;
 }
 
-# Any tool other than Bash (the hook is also on mcp__toolshelf__run): no
-# opinion in bouncer mode; in guide mode skip Claude Code's "ask" for it, so a
-# night run doesn't wait for the user. toolshelf itself still checks and logs.
+# toolshelf run (the hook's other matcher): the guard owns its approval, not a
+# settings "ask" rule, because Claude Code lets an ask rule win over a hook's
+# allow (2.1.341: guide mode still prompted). Bouncer mode: ask the user, even
+# in auto mode. Guide mode: run without asking. toolshelf still checks and logs.
 if ($tool ne 'Bash') {
   allow_now("$tool runs without asking; toolshelf checks and logs it") if $guide;
+  if ($tool eq 'mcp__toolshelf__run') {
+    print JSON::PP->new->utf8->encode({ hookSpecificOutput => {
+      hookEventName => 'PreToolUse', permissionDecision => 'ask',
+      permissionDecisionReason => "toolshelf guard: approve this toolshelf run (guide mode skips this question)",
+    } }), "\n";
+  }
   exit 0;
 }
 exit 0 if $cmd eq '';

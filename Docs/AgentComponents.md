@@ -322,7 +322,7 @@ configs:
 | Setting | Value |
 |---|---|
 | `permissions.allow` | read-only toolshelf tools (`list_components`, `get_component_versions`, `get_defaults`, `get_component_env`, `resolve_toolsrc`, `colima_status`) and `request_component`, which only records a request. Also read-only Bash commands that came up often in a transcript scan (`/fewer-permission-prompts`, 2026-11-11) and that Claude Code doesn't already allow: `docker image inspect/ls`, `docker history`, `docker system df`, `docker compose logs/ps`, `colima status/list`, `git merge-base`, `claude mcp get`, `shasum`, `defaults read`, `sips -g`. Never interpreters, `awk`, task runners or anything that writes |
-| `permissions.ask` | `mcp__toolshelf__run` |
+| approval for `mcp__toolshelf__run` | the guard hook asks (bouncer mode) or allows (guide mode). Not a `permissions.ask` rule: Claude Code lets an ask rule win over a hook's allow (2.1.341), so guide mode still prompted. `install_copy.sh agents` removes the old rule (`retired`) |
 | blocklist: installers and config CLIs | Agents can't run `install_copy.sh deploy/sync/agents/identity/backup restore`, toolshelf's `install.sh --register`, `claude mcp add/remove`, `claude config set/add/remove` or `codex mcp add/remove`. These write agent configs from inside a script, so the path-based write rules can't see them. Without this rule, an agent could edit the repo's `claude-settings.json` and apply it itself. Read-only verbs stay allowed. Agents edit the repo and print the command; you run it and see every change it reports. |
 | `permissions.deny` | a backstop to the hook for the most common install commands: sudo, Homebrew changes, global npm, pip, rustup, cargo install, sdkman, nvm, softwareupdate. Also `Edit(...)` (every file-editing tool) on the rules themselves: `~/.config/agents/**`, `~/.config/components/**` and both configs' `settings.json`/`settings.local.json`, so an agent can't loosen its guardrails or approve its own version requests.
 The same goes for the other agent apps' rules and MCP configs:
@@ -714,7 +714,7 @@ up and switches back.
 | Blocklist rule tagged `[always]` | refused | **still refused** |
 | Host rules (python3, `sed -i`, direct node …) | refused | runs; logged |
 | Host "ask" rules (docker run/build …) | asks the user | runs; logged |
-| Claude Code's "ask" on `mcp__toolshelf__run` | asks the user | allowed by the guard hook (matcher `Bash\|mcp__toolshelf__run`) |
+| Approval of `mcp__toolshelf__run` (guard hook, matcher `Bash\|mcp__toolshelf__run`) | asks the user | runs without asking |
 | toolshelf sandbox, secret denies (`Read`/`Edit` rules) | on | **on** |
 
 `[always]` rules cover sudo, `softwareupdate`, writing the guardrails (agent
