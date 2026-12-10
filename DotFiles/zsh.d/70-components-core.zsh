@@ -384,9 +384,18 @@ if (@runs) {
 }
 
 # --- blocked -----------------------------------------------------------------
-my @blk;
+my (@blk, @guided);
 if (open(my $fh, '<:raw', "$dir/blocked.jsonl")) {
-  while (<$fh>) { my $r = eval { decode_json($_) } or next; push @blk, $r if !$since_iso || $r->{ts} ge $since_iso }
+  while (<$fh>) {
+    my $r = eval { decode_json($_) } or next;
+    next if $since_iso && $r->{ts} lt $since_iso;
+    if ($r->{guide}) { push @guided, $r } else { push @blk, $r }   # guide mode: ran, not blocked
+  }
+}
+if (@guided) {
+  my %why; $why{$_->{reason}}++ for @guided;
+  print "\nAllowed in guide mode (would have been blocked): ", scalar @guided, "  (details: toolshelf_mode report)\n";
+  printf "    %4d  %s\n", $why{$_}, $_ for top(\%why, 10);
 }
 print "\nBlocked attempts: ", scalar @blk, "\n";
 if (@blk) {
