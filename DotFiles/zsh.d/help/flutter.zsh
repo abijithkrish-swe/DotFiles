@@ -29,6 +29,12 @@ Examples
 use_flutter && flutter create demo && cd demo && flutter test
 flutter doctor          # what's missing for iOS / Android / web builds
 
+CocoaPods (iOS plugins with native pods)
+----------------------------------------
+cocoapods_list / use_cocoapods [ver] / cocoapods_clear   (aliases cocoapods_use, cocoapods_off)
+  ~/Components/CocoaPods/<ver> links to Homebrew's build; keep `brew pin cocoapods ruby`.
+  Agents: tools {"flutter": "", "cocoapods": ""} with .toolsrc IOS=build|device.
+
 Per project
 -----------
 .toolsrc:  FLUTTER=3.50     then: toolup

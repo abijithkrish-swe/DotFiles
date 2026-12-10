@@ -12,7 +12,7 @@
    folder. Code is untrusted if it comes from an unknown repository, a
    download, or generation that the user did not review. For untrusted code,
    set `mode` to "docker" and use one tool. The network is off. If the run
-   must download dependencies, set `network` to "proxy".
+   must download dependencies, set `network` to "proxy" (docker mode only).
 4. Do not use `run` to edit files. Use your edit tools. Put temporary files in
    `$TMPDIR`. Use quiet flags. Do not pipe output to `tail`; set `tail_kb`.
 5. Do not change toolchain versions: Gradle or Maven wrappers, Docker images,
@@ -21,3 +21,5 @@
    what you want to add and why.
 7. Do not read or show secrets: `~/.ssh`, `~/.config/secrets`, tokens, `.env`
    files.
+8. To build or run the project's own Docker image, use `docker` in your shell.
+   The user approves each change.

@@ -666,6 +666,31 @@ and `DART_SUPPRESS_ANALYTICS`, but Dart still touches
 `~/.dart-tool/dart-flutter-telemetry-session.json` unless analytics is off.
 The user runs `flutter --disable-analytics` and `dart --disable-analytics` once.
 
+### Docker for a project's own image (2026-12-10)
+
+BMark's agent needed to `docker build` its tester image and `docker run` it to
+smoke-test it, and asked for a "docker-cli" component. toolshelf's Docker mode
+runs only manifest-pinned images, and rule 1 forbids tools on PATH, so the
+agent stopped.
+
+The Docker CLI is only a client for Colima, so a component doesn't fit. The
+user chose a stated exception instead. AGENTS.md rule 8: to build or run the
+project's own image, use `docker` in your shell, and the user approves each
+change. The host rules already make every Docker command that changes something
+ask the user, even in auto mode. Read-only commands (`ps`, `images`, `logs`,
+`inspect`) pass.
+
+### CocoaPods (2026-12-10)
+
+Media Vault's iOS app keeps a Flutter plugin (`vault_native`) on CocoaPods, and
+its `Podfile.lock` pins 1.16.2. `pod` came from Homebrew, which toolshelf runs
+can't see. It's now a component that links to Homebrew's build
+(`~/Components/CocoaPods/1.16.2` → `/opt/homebrew/Cellar/cocoapods/1.16.2_2`).
+That build bundles its gems and runs Homebrew's Ruby, so keep both pinned:
+`brew pin cocoapods ruby`. `IOS=build` runs may write its caches
+(`~/.cocoapods`, `~/Library/Caches/CocoaPods`). The alternative, moving the
+plugin to Swift Package Manager, would change the project, so it wasn't chosen.
+
 ### A tool that runs outside `run`: agent-browser (2026-12-02)
 
 `agent-browser` (vercel-labs, Apache-2.0) is a native CLI that drives Chrome for
