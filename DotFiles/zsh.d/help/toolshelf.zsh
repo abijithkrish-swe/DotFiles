@@ -84,7 +84,8 @@ Modes: bouncer (normal) and guide (trusted night runs)
   toolshelf_mode guide                 until 08:00, all projects
   toolshelf_mode guide --until +6h --project ~/Projects/Personal/BMark
   toolshelf_mode bouncer               back to normal + the morning report
-  toolshelf_mode report [ID]           show a report again
+  toolshelf_mode reports               list past sessions (ID, when, counts)
+  toolshelf_mode report [ID]           show a report again (no ID: the latest)
   Guide: commands the guard or `run` would refuse run anyway and are logged
     (blocked.jsonl, guide=true). [always] rules still block: sudo, writing the
     guardrails, install_copy/claude mcp/codex mcp, Xcode settings, this

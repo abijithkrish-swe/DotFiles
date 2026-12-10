@@ -5,6 +5,7 @@
 #                                          rules become notes until then (default: next 08:00,
 #                                          all projects; --project limits it, repeatable)
 #   toolshelf_mode bouncer                 back to normal now, and show the morning report
+#   toolshelf_mode reports                 list past sessions: ID, when, counts
 #   toolshelf_mode report [ID]             show a report again (default: the latest)
 #
 # Bouncer: the guard hook and toolshelf `run` refuse blocklisted commands, as
@@ -237,11 +238,28 @@ toolshelf_mode() {
     bouncer)
       if [[ $(_tsm_get mode) == guide ]]; then _tsm_finish
       else print "Already in bouncer mode."; fi ;;
+    reports)
+      local d line
+      local -a ds; ds=($_TSM_DIR/*(N/On))
+      (( $#ds )) || { print "No guide-mode sessions yet."; return 0; }
+      printf '%-15s %-30s %10s %10s %8s\n' ID WHEN OVERRIDDEN INSTALLED REMOVED
+      for d in $ds; do
+        if [[ -f $d/report.txt ]]; then
+          line=$(head -1 $d/report.txt | sed 's/^toolshelf guide mode: //')
+          printf '%-15s %-30s %10s %10s %8s\n' ${d:t} "$line" \
+            $(sed -n 's/^== Commands that bouncer mode would have refused (\([0-9]*\)).*/\1/p' $d/report.txt) \
+            $(sed -n 's/^== Installed while guide mode was on (\([0-9]*\)).*/\1/p' $d/report.txt) \
+            $(sed -n 's/^== Removed or upgraded away (\([0-9]*\)).*/\1/p' $d/report.txt)
+        else
+          printf '%-15s %-30s %s\n' ${d:t} "started $(date -r $(stat -f %m $d/before.txt) '+%a %d %b %H:%M')" "(running or not reported yet)"
+        fi
+      done
+      print "\nShow one: toolshelf_mode report <ID>" ;;
     report)
       local d=${1:+$_TSM_DIR/$1}
       [[ -z $d ]] && d=$(print -rl -- $_TSM_DIR/*(N/om[1]))
       [[ -f $d/report.txt ]] && cat $d/report.txt || print "No report yet${1:+ for $1}. Reports: ${$(print -rl -- $_TSM_DIR/*(N/:t))//$'\n'/ }" ;;
-    *) print "usage: toolshelf_mode [status|guide [--until 08:00|+8h] [--project DIR]...|bouncer|report [ID]]"; return 1 ;;
+    *) print "usage: toolshelf_mode [status|guide [--until 08:00|+8h] [--project DIR]...|bouncer|reports|report [ID]]"; return 1 ;;
   esac
   return 0
 }

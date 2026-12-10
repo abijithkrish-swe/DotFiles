@@ -41,6 +41,8 @@ check "report: npm global with its undo"       "[[ \$out == *tsx*'npm uninstall 
 check "report: removed git"                    "[[ \$out == *'Removed or upgraded away (1)'*git* ]]"
 check "report: saved, and shown again"         "[[ \$(toolshelf_mode report) == *'wget 1.25'* ]]"
 out=$(toolshelf_mode bouncer 2>&1);            check "bouncer twice: no second report" "[[ \$out == 'Already in bouncer mode.' ]]"
+out=$(toolshelf_mode reports 2>&1)
+check "reports: lists the session with its counts" "[[ \$out == *ID*WHEN* && \$out == *\$(print -rl -- $XDG_STATE_HOME/toolshelf/guide/*(N/:t) | head -1)*' 2 '*' 2 '*' 1'* ]]"
 
 # codex: adds the one-off approval settings only while guide mode covers the folder
 mkdir -p $T/bin; print -r -- '#!/bin/sh
