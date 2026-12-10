@@ -625,10 +625,31 @@ Also, from the macOS sandbox log of a failed iPhone run (2026-12-08):
   listed. realpath() and Foundation check each parent, and javac failed on
   `~/Library` itself. Also allowed for every run: the JVM's
   `T/hsperfdata_<user>` perf files.
-- **`IOS=build`:** Foundation's safe-save folders in the per-user temp folder
-  (`TemporaryItems/NSIRD_<app>_*`, `TemporaryDirectory.*`; without them
-  xcodebuild "can't save" in DerivedData and SwiftPM says `permissionDenied`),
-  and `~/Library/Developer/DVTDownloads` read-only (Xcode's Metal toolchain).
+- **`IOS=build`:** writes anywhere in the per-user temp folder
+  (`/var/folders/…/T`), and `~/Library/Developer/DVTDownloads` read-only
+  (Xcode's Metal toolchain). Xcode's tools ignore `$TMPDIR` and write to that
+  folder under their own names:
+  - Foundation's safe-save folders (`TemporaryItems/NSIRD_*`);
+  - `swbuild.tmp.*`;
+  - actool's UUID files and `Untitled-*.uicatalog` databases;
+  - `ibtoold-<pid>/`.
+
+  Opening these one name at a time broke six times in a row (2026-12-08 to
+  12-11), so `IOS=` projects get the whole folder for writing, through a
+  write-only rule. Reading it was never blocked, and other runs still can't
+  write it.
+- **Swift macros (`IOS=` runs):** SwiftUI's `@State` and other macros run in a
+  plugin sandbox of their own, which can't start inside toolshelf's
+  ("swift-plugin-server produced malformed response"). toolshelf sets
+  `XCODE_XCCONFIG_FILE` to a generated xcconfig with
+  `OTHER_SWIFT_FLAGS = $(inherited) -disable-sandbox`, so every `xcodebuild` in
+  the run passes it, Flutter's included. The plugins still run inside
+  toolshelf's sandbox.
+
+Checked 2026-12-11: Levelling's Ottam app (SwiftUI, GRDB package) builds for the
+Simulator under the generated profile. The build was reproduced locally with
+`sandbox-exec -f <profile> xcodebuild …`, which is faster than reinstalling
+toolshelf for every fix.
 
 **SwiftPM's own sandbox (2026-12-08):** Xcode runs package manifests and
 plugins in a sandbox of its own, which can't start inside toolshelf's
