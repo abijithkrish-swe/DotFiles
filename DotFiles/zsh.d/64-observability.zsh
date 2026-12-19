@@ -82,6 +82,21 @@ obs_forge() {
     || { print -u2 "obs: refusing: the stats reporter isn't disabled in the generated compose"; rm -rf "$OBS_HOME/pours.new"; return 1; }
   rm -rf "$OBS_HOME/pours" && mv "$OBS_HOME/pours.new" "$OBS_HOME/pours"
   print "obs: forged $OBS_COMPOSE (all images pinned, telemetry off)"
+  if [[ -n $(docker ps -q --filter label=com.docker.compose.project=signoz 2>/dev/null) ]]; then
+    print "obs: SigNoz is running on the old config; obs_start recreates the containers (data is kept)"
+  fi
+}
+
+# True when a SigNoz container exists that started before the last obs_forge.
+_obs_forged_since_start() {
+  local forged=$(stat -f %m "$OBS_COMPOSE" 2>/dev/null) c s t
+  [[ -n $forged ]] || return 1
+  for c in ${(f)"$(docker ps -aq --filter label=com.docker.compose.project=signoz 2>/dev/null)"}; do
+    s=$(docker inspect -f '{{.State.StartedAt}}' $c 2>/dev/null) || continue
+    t=$(TZ=UTC date -j -f '%Y-%m-%dT%H:%M:%S' "${s%%.*}" +%s 2>/dev/null) || continue
+    (( t > 0 && t < forged )) && return 0
+  done
+  return 1
 }
 
 obs_start() {
@@ -89,7 +104,16 @@ obs_start() {
   local i
   _obs_docker_ok || return 1
   [[ -f "$OBS_COMPOSE" ]] || { obs_forge || return 1; }
-  _obs_compose up -d --pull missing --quiet-pull || return 1
+  if _obs_forged_since_start; then
+    # obs_forge replaces the config files the containers mount. A running
+    # container keeps the old, deleted file, and `up -d` alone recreates only
+    # what compose.yaml changes, so a config-only change (e.g. ClickHouse's
+    # memory cap) would never load. Data is in volumes; recreating keeps it.
+    print "obs: the config was forged after SigNoz started; recreating the containers…"
+    _obs_compose up -d --force-recreate --pull missing --quiet-pull || return 1
+  else
+    _obs_compose up -d --pull missing --quiet-pull || return 1
+  fi
   printf 'obs: waiting for the UI'
   for i in {1..60}; do
     curl -fsS --noproxy '*' -o /dev/null http://localhost:$(_obs_ui_port)/api/v1/health 2>/dev/null && { print " — ready"; break; }
