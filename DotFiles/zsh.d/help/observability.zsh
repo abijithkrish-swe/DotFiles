@@ -16,8 +16,9 @@ History (Docs/Observability.md, "Keeping history")
                  keep counts, tokens and cost per day after raw data expires
                  (--backfill: fill every day again)
   obs_backup     ClickHouse (BACKUP) + Postgres (pg_dump) → ~/.local/share/signoz/
-                 backups/signoz-<ts>/, then copied to each $OBS_BACKUP_DIRS
-                 (default: iCloud Drive/Backups/signoz); keeps the newest 8
+                 backups/signoz-<ts>/, then copied to each folder in OBS_BACKUP_DIRS
+                 (set in ~/.zshrc.local: a disk, or a folder symlinked into iCloud,
+                 e.g. OBS_BACKUP_DIRS=(~/Personal/Backups/signoz)); keeps the newest 8
   obs_restore D  replace all SigNoz data with backup folder D (asks first; same
                  pinned images needed; a failed restore puts the old data back)
   New Mac: deploy, costart, obs_forge && obs_start, then obs_restore <folder>.

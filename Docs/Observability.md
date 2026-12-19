@@ -322,16 +322,17 @@ rollups may count those days twice; their next refresh fixes it.
   - `BACKUP_INFO`: the image pins and database list.
   - `row_counts.tsv` and the casting.
 - **Where it goes:** `~/.local/share/signoz/backups/signoz-<ts>/`, then
-  copied into each folder in `$OBS_BACKUP_DIRS`. The default is
-  `~/Library/Mobile Documents/com~apple~CloudDocs/Backups/signoz` (iCloud
-  Drive). Add an external disk in `~/.zshrc.local`, for example
-  `OBS_BACKUP_DIRS+=(/Volumes/Backup/signoz)`. A folder on a disk that isn't
-  plugged in (`/Volumes/<disk>` missing) is skipped with a note; any other
-  missing folder is created. The newest
-  `$OBS_BACKUP_KEEP` backups (default 8) are kept in each place.
-  - Use **copies, not symlinks**: iCloud and Google Drive don't sync what a
-    symlink inside them points to. Writing through a symlink to a folder that
-    lives in iCloud is fine.
+  copied into each folder in `$OBS_BACKUP_DIRS`. That list is empty until
+  you set it in `~/.zshrc.local`, for example
+  `OBS_BACKUP_DIRS=(~/Personal/Backups/signoz /Volumes/Backup/signoz)`.
+  - **iCloud the way the rest of `~/Personal` works:** make the folder in
+    iCloud Drive, symlink it into `~/Personal`, and list the local path.
+    `obs_backup` writes through the symlink, so the files land in iCloud. The
+    other way round fails: iCloud doesn't sync a symlink placed inside it.
+  - A folder on a disk that isn't plugged in (`/Volumes/<disk>` missing) is
+    skipped with a note; any other missing folder is created.
+  - The newest `$OBS_BACKUP_KEEP` backups (default 8, about 330 MB each in
+    Dec 2026) are kept in each place.
 - **Restore** (same Mac, or a new one):
   1. Deploy the dotfiles, then `costart`.
   2. `obs_forge && obs_start`. The pinned images give the same ClickHouse

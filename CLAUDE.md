@@ -159,7 +159,7 @@ Self-hosted SigNoz on Colima, local only: `obs_start`, `obs_status`, `obs_stop`,
   - ClickHouse memory is capped at 2.5 GB by a casting patch.
   - Retention is set to 90 days in the UI.
   - `obs_rollups` keeps daily counts, tokens and cost forever (`rollup.*`, read with `FINAL`).
-  - `obs_backup` saves ClickHouse BACKUP + pg_dump to `~/.local/share/signoz/backups/` and copies them to `$OBS_BACKUP_DIRS` (iCloud by default).
+  - `obs_backup` saves ClickHouse BACKUP + pg_dump to `~/.local/share/signoz/backups/` and copies them to the folders in `$OBS_BACKUP_DIRS` (set in `~/.zshrc.local`; a folder symlinked into iCloud works).
   - `obs_restore <folder>` restores on this Mac or a new one (same pinned images; a failed restore rolls back).
   - Details: `Docs/Observability.md`, "Keeping history". Test: `zsh -f tests/signoz/history-test.zsh`.
 

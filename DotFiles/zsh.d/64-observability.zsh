@@ -8,7 +8,7 @@
 #   obs_down      remove the containers (data kept in docker volumes)
 #   obs_rollups   create/refresh the daily rollups (counts kept past retention)
 #   obs_backup    ClickHouse + Postgres → ~/.local/share/signoz/backups/<ts>, then
-#                 copied to $OBS_BACKUP_DIRS (default: iCloud Drive/Backups/signoz)
+#                 copied to each folder in $OBS_BACKUP_DIRS (set in ~/.zshrc.local)
 #   obs_restore D replace SigNoz's data with backup folder D (asks first)
 #
 # UI http://localhost:18080 (port set in the casting's patch) · OTLP gRPC localhost:4317 · OTLP HTTP localhost:4318
@@ -151,7 +151,9 @@ OBS_CH=${OBS_CH:-signoz-telemetrystore-clickhouse-0-0}
 OBS_PG=${OBS_PG:-signoz-metastore-postgres-0}
 OBS_ROLLUPS="${XDG_CONFIG_HOME:-$HOME/.config}/signoz/rollups"
 OBS_BACKUP_LOCAL=${OBS_BACKUP_LOCAL:-$OBS_HOME/backups}
-(( ${+OBS_BACKUP_DIRS} )) || typeset -ga OBS_BACKUP_DIRS=("$HOME/Library/Mobile Documents/com~apple~CloudDocs/Backups/signoz")
+# Extra copies, e.g. a local folder symlinked into iCloud, or a disk; set in ~/.zshrc.local:
+#   OBS_BACKUP_DIRS=(~/Personal/Backups/signoz /Volumes/Backup/signoz)
+(( ${+OBS_BACKUP_DIRS} )) || typeset -ga OBS_BACKUP_DIRS=()
 OBS_BACKUP_KEEP=${OBS_BACKUP_KEEP:-8}
 _obs_ch()   { docker exec -i "$OBS_CH" clickhouse-client --multiquery "$@"; }
 _obs_ch_q() { docker exec "$OBS_CH" clickhouse-client -q "$1"; }
@@ -201,8 +203,9 @@ obs_rollups() {
 # (ClickHouse BACKUP, consistent while running), Postgres (account, dashboards,
 # alerts, channels) as a pg_dump, and the image pins + casting a restore needs.
 # Then copy the folder to every $OBS_BACKUP_DIRS entry and keep the newest
-# $OBS_BACKUP_KEEP there and locally. Copies, not symlinks: iCloud and Google
-# Drive don't sync what a symlink inside them points to.
+# $OBS_BACKUP_KEEP there and locally. An entry may itself be (or sit under) a
+# symlink to a cloud folder: writing through it lands the files in the cloud.
+# The reverse doesn't work: cloud sync skips symlinks placed inside it.
 obs_backup() {
   emulate -L zsh
   local ts=$(date +%Y%m%d-%H%M%S) name dir dbs d target
@@ -241,6 +244,7 @@ obs_backup() {
     _obs_prune $target
   done
   _obs_prune $OBS_BACKUP_LOCAL
+  (( $#OBS_BACKUP_DIRS )) || print "obs: only on this Mac. For a copy elsewhere, set OBS_BACKUP_DIRS in ~/.zshrc.local (e.g. a folder symlinked into iCloud)"
   return 0
 }
 _obs_prune() {
