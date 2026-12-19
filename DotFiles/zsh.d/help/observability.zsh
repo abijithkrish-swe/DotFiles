@@ -21,7 +21,7 @@ History (Docs/Observability.md, "Keeping history")
   obs_restore D  replace all SigNoz data with backup folder D (asks first; same
                  pinned images needed; a failed restore puts the old data back)
   New Mac: deploy, costart, obs_forge && obs_start, then obs_restore <folder>.
-  Retention: http://localhost:18080/settings → Total Retention Period (90 days).
+  Retention: Settings → General → Total Retention Period, 90 days for metrics, traces, logs.
   Read rollups with FINAL:  SELECT day, agent, sum(cost_usd) FROM rollup.usage_daily FINAL GROUP BY ALL
 
   UI   http://localhost:18080   (port: the patch at the end of the casting)

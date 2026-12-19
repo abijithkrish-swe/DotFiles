@@ -244,8 +244,9 @@ SigNoz deletes raw data after its retention period. Until Dec 2026 that was
 4 Dec 2026 are gone. Three things keep the history:
 
 **1. Retention: 90 days.** Set it in SigNoz itself, so its own records agree:
-`http://localhost:18080/settings` → Logs, Traces and Metrics → **Total
-Retention Period** → 90 days. The page calls `POST /api/v2/settings/ttl`
+Settings → **General** (`http://localhost:18080/settings`): set **Total
+Retention Period** to 90 days in each of the Metrics, Traces and Logs rows,
+and save each row. The page calls `POST /api/v2/settings/ttl`
 (logs) and `/api/v1/settings/ttl` (traces, metrics). The cost is disk only:
 everything stored was about 350 MB, and ClickHouse's memory is capped
 separately (the casting: 2.5 GB, a 512 MB mark cache).
