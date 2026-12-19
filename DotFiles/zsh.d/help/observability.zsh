@@ -10,7 +10,21 @@ observability — self-hosted SigNoz on Colima (local only)
   obs_logs [s]   follow logs (e.g. obs_logs signoz-signoz-0)
   obs_forge      regenerate the compose files from the casting (after edits/upgrades)
 
-  UI    http://localhost:18080   (port: the patch at the end of the casting)
+History (Docs/Observability.md, "Keeping history")
+  obs_rollups    create the daily rollups (rollup.* in ClickHouse; the first run fills
+                 every day still stored); they refresh every hour on their own and
+                 keep counts, tokens and cost per day after raw data expires
+                 (--backfill: fill every day again)
+  obs_backup     ClickHouse (BACKUP) + Postgres (pg_dump) → ~/.local/share/signoz/
+                 backups/signoz-<ts>/, then copied to each $OBS_BACKUP_DIRS
+                 (default: iCloud Drive/Backups/signoz); keeps the newest 8
+  obs_restore D  replace all SigNoz data with backup folder D (asks first; same
+                 pinned images needed; a failed restore puts the old data back)
+  New Mac: deploy, costart, obs_forge && obs_start, then obs_restore <folder>.
+  Retention: http://localhost:18080/settings → Total Retention Period (90 days).
+  Read rollups with FINAL:  SELECT day, agent, sum(cost_usd) FROM rollup.usage_daily FINAL GROUP BY ALL
+
+  UI   http://localhost:18080   (port: the patch at the end of the casting)
   OTLP  gRPC localhost:4317 · HTTP localhost:4318   (what apps send telemetry to)
 
 AI-usage telemetry (Claude Code → here): every setting and why, in
@@ -20,7 +34,7 @@ Docs/Observability.md. Change them in claude-settings.json → env, then
 First run: create the admin account in the UI. SigNoz only configures its
 collector once an organization exists; until then 4317/4318 don't answer.
 
-What runs (6 containers, ~0.6 GB RAM idle)
+What runs (6 containers; ClickHouse capped at 2.5 GB by the casting)
   ingester          SigNoz's OpenTelemetry collector: receives OTLP, writes ClickHouse
   signoz            API + UI; also configures the collector over OpAMP (port 4320)
   clickhouse        column store for traces, metrics, logs (docker volume)

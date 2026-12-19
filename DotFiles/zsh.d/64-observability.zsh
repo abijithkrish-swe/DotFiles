@@ -6,6 +6,10 @@
 #   obs_status    containers + health
 #   obs_logs [s]  follow logs (all, or one service, e.g. signoz-signoz-0)
 #   obs_down      remove the containers (data kept in docker volumes)
+#   obs_rollups   create/refresh the daily rollups (counts kept past retention)
+#   obs_backup    ClickHouse + Postgres → ~/.local/share/signoz/backups/<ts>, then
+#                 copied to $OBS_BACKUP_DIRS (default: iCloud Drive/Backups/signoz)
+#   obs_restore D replace SigNoz's data with backup folder D (asks first)
 #
 # UI http://localhost:18080 (port set in the casting's patch) · OTLP gRPC localhost:4317 · OTLP HTTP localhost:4318
 # Input:  ~/.config/signoz/casting.yaml (dotfiles: DotFiles/config/signoz/), every
@@ -114,4 +118,187 @@ obs_status() {
     print "OTLP: http localhost:4318 not answering"
   fi
   _obs_signup_hint
+}
+
+# --- History: rollups, backup, restore -------------------------------------------
+# Docs/Observability.md, "Keeping history". Container names are Foundry's; the
+# tests point them at a throwaway stack.
+OBS_CH=${OBS_CH:-signoz-telemetrystore-clickhouse-0-0}
+OBS_PG=${OBS_PG:-signoz-metastore-postgres-0}
+OBS_ROLLUPS="${XDG_CONFIG_HOME:-$HOME/.config}/signoz/rollups"
+OBS_BACKUP_LOCAL=${OBS_BACKUP_LOCAL:-$OBS_HOME/backups}
+(( ${+OBS_BACKUP_DIRS} )) || typeset -ga OBS_BACKUP_DIRS=("$HOME/Library/Mobile Documents/com~apple~CloudDocs/Backups/signoz")
+OBS_BACKUP_KEEP=${OBS_BACKUP_KEEP:-8}
+_obs_ch()   { docker exec -i "$OBS_CH" clickhouse-client --multiquery "$@"; }
+_obs_ch_q() { docker exec "$OBS_CH" clickhouse-client -q "$1"; }
+_obs_running() { [[ $(docker inspect -f '{{.State.Running}}' "$1" 2>/dev/null) == true ]]; }
+
+# One view's SELECT from schema.sql, with its 3-day window line replaced by $2.
+_obs_rollup_select() {
+  awk -v v="rollup.$1_mv" -v r="$2" '
+    $0 ~ ("VIEW IF NOT EXISTS " v "$") { f = 1; next }
+    f && /APPEND TO/ { next }
+    f { if ($0 ~ /-- window$/) sub(/WHERE .* -- window$/, "WHERE " r); print }
+    f && /;[[:space:]]*$/ { exit }' "$OBS_ROLLUPS/schema.sql"
+}
+
+# Create the rollup tables and views (idempotent). The first time (or with
+# --backfill) also fill every day still in SigNoz: Claude's metrics for the
+# days whose logs are gone, logs and traces for the rest.
+obs_rollups() {
+  emulate -L zsh
+  local backfill=0 first t v src
+  [[ $1 == --backfill ]] && backfill=1
+  _obs_docker_ok || return 1
+  _obs_running $OBS_CH || { print -u2 "obs: $OBS_CH isn't running (obs_start)"; return 1; }
+  [[ -f $OBS_ROLLUPS/schema.sql ]] || { print -u2 "obs: no $OBS_ROLLUPS/schema.sql (install_copy.sh deploy)"; return 1; }
+  # Decided before creating: a new refreshable view runs once right away.
+  [[ $(_obs_ch_q "SELECT count() FROM system.tables WHERE database = 'rollup' AND name = 'usage_daily'") == 0 ]] && backfill=1
+  _obs_ch < $OBS_ROLLUPS/schema.sql || { print -u2 "obs: creating the rollups failed"; return 1; }
+  if (( ! backfill )); then
+    print "obs: rollups in place; the views refresh every hour (obs_rollups --backfill refills every day)"
+  else
+    first=$(_obs_ch_q "SELECT toDate(min(fromUnixTimestamp64Nano(timestamp)), 'Asia/Kolkata') FROM signoz_logs.distributed_logs_v2")
+    print "obs: filling the rollups (logs from $first; Claude metrics up to $first)…"
+    sed "s/{first_log_day}/$first/" $OBS_ROLLUPS/backfill-metrics.sql | _obs_ch || return 1
+    # The first day with logs may be partial (retention drops whole parts): from the next day on.
+    for v in usage_daily tools_daily; do
+      { print "INSERT INTO rollup.$v"; _obs_rollup_select $v "day > toDate('$first')"; } | _obs_ch || return 1
+    done
+    first=$(_obs_ch_q "SELECT toDate(min(timestamp), 'Asia/Kolkata') FROM signoz_traces.distributed_signoz_index_v3")
+    { print "INSERT INTO rollup.toolshelf_daily"; _obs_rollup_select toolshelf_daily "day > toDate('$first')"; } | _obs_ch || return 1
+  fi
+  _obs_ch_q "SELECT concat(rpad(table, 18, ' '), toString(sum(rows)), ' rows, ', formatReadableSize(sum(bytes_on_disk)))
+             FROM system.parts WHERE active AND database = 'rollup' GROUP BY table ORDER BY table"
+  _obs_ch_q "SELECT concat('usage_daily: ', toString(min(day)), ' → ', toString(max(day))) FROM rollup.usage_daily"
+}
+
+# Back up everything SigNoz keeps: ClickHouse (telemetry, rollups) as one zip
+# (ClickHouse BACKUP, consistent while running), Postgres (account, dashboards,
+# alerts, channels) as a pg_dump, and the image pins + casting a restore needs.
+# Then copy the folder to every $OBS_BACKUP_DIRS entry and keep the newest
+# $OBS_BACKUP_KEEP there and locally. Copies, not symlinks: iCloud and Google
+# Drive don't sync what a symlink inside them points to.
+obs_backup() {
+  emulate -L zsh
+  local ts=$(date +%Y%m%d-%H%M%S) name dir dbs d target
+  _obs_docker_ok || return 1
+  _obs_running $OBS_CH && _obs_running $OBS_PG || { print -u2 "obs: SigNoz isn't running (obs_start)"; return 1; }
+  name=signoz-$ts dir=$OBS_BACKUP_LOCAL/$name
+  mkdir -p $dir || return 1
+  dbs=$(_obs_ch_q "SELECT arrayStringConcat(groupArray(concat('DATABASE ', name)), ', ') FROM system.databases WHERE name LIKE 'signoz%' OR name = 'rollup'")
+  [[ -n $dbs ]] || { print -u2 "obs: no SigNoz databases found"; return 1; }
+  print "obs: backing up ClickHouse ($dbs)…"
+  _obs_ch_q "BACKUP $dbs TO Disk('backups', '$name.zip')" >/dev/null || { rm -rf $dir; print -u2 "obs: ClickHouse backup failed"; return 1; }
+  docker cp -q $OBS_CH:/var/lib/clickhouse/backups/$name.zip $dir/clickhouse.zip
+  local rc=$?
+  docker exec $OBS_CH rm -f /var/lib/clickhouse/backups/$name.zip
+  (( rc == 0 )) || { rm -rf $dir; print -u2 "obs: copying the backup out failed"; return 1; }
+  print "obs: backing up Postgres…"
+  docker exec $OBS_PG pg_dump -U signoz -d signoz -Fc > $dir/postgres.dump || { rm -rf $dir; print -u2 "obs: pg_dump failed"; return 1; }
+  {
+    print "created=$(date '+%Y-%m-%d %H:%M:%S %z')"
+    print "clickhouse_image=$(docker inspect -f '{{.Config.Image}}' $OBS_CH)"
+    print "postgres_image=$(docker inspect -f '{{.Config.Image}}' $OBS_PG)"
+    print "databases=$dbs"
+  } > $dir/BACKUP_INFO
+  _obs_row_counts > $dir/row_counts.tsv
+  [[ -f $OBS_CASTING ]] && cp $OBS_CASTING $dir/casting.yaml
+  print "obs: $dir ($(du -sh $dir | cut -f1))"
+  for target in $OBS_BACKUP_DIRS; do
+    if [[ ! -d ${target:h} ]]; then
+      print -u2 "obs: skipped $target (${target:h} doesn't exist)"; continue
+    fi
+    mkdir -p $target && cp -R $dir $target/ && print "obs: copied to $target/$name" \
+      || print -u2 "obs: copying to $target failed"
+    _obs_prune $target
+  done
+  _obs_prune $OBS_BACKUP_LOCAL
+  return 0
+}
+_obs_prune() {
+  local -a old; old=($1/signoz-<->-<->(N/On))
+  (( $#old > OBS_BACKUP_KEEP )) && rm -rf -- ${old[OBS_BACKUP_KEEP+1,-1]}
+  return 0
+}
+
+# Replace SigNoz's data with a backup folder from obs_backup (on this Mac or a
+# new one: obs_forge && obs_start first, same pinned images). Stops the
+# ingester and the UI, drops each backed-up database (SYNC, so Keeper forgets
+# its replicas) and restores it, restores Postgres, then starts them again.
+obs_restore() {
+  emulate -L zsh
+  local dir=${1:A} name=restore-$(date +%Y%m%d-%H%M%S) db img
+  [[ -n $1 && -f $dir/clickhouse.zip && -f $dir/postgres.dump ]] \
+    || { print -u2 "usage: obs_restore <backup folder with clickhouse.zip and postgres.dump>"; return 1; }
+  _obs_docker_ok || return 1
+  _obs_running $OBS_CH && _obs_running $OBS_PG || { print -u2 "obs: start SigNoz first (obs_start)"; return 1; }
+  img=$(sed -n 's/^clickhouse_image=//p' $dir/BACKUP_INFO 2>/dev/null)
+  if [[ -n $img && $img != $(docker inspect -f '{{.Config.Image}}' $OBS_CH) ]]; then
+    print -u2 "obs: the backup is from $img, but ClickHouse here runs $(docker inspect -f '{{.Config.Image}}' $OBS_CH)."
+    print -u2 "     Restore with the same version (the casting in the backup has the pins), then upgrade."
+    return 1
+  fi
+  # databases=DATABASE a, DATABASE b → (a b)
+  local list=$(sed -n 's/^databases=//p' $dir/BACKUP_INFO)
+  list=${list//DATABASE /}
+  local -a dbs; dbs=(${(s:, :)list})
+  (( $#dbs )) || { print -u2 "obs: $dir/BACKUP_INFO lists no databases"; return 1; }
+  print "This replaces ALL SigNoz data here (${(j:, :)dbs}, plus accounts, dashboards and alerts)"
+  print "with the backup from $(sed -n 's/^created=//p' $dir/BACKUP_INFO)."
+  if [[ -z $OBS_RESTORE_YES ]]; then
+    read -q "?Continue? [y/N] " || { print "\nobs: nothing changed"; return 1; }
+    print
+  fi
+  local bdir=/var/lib/clickhouse/backups pre=pre-$name
+  # docker cp leaves the file owned by you, unreadable to ClickHouse's user.
+  docker cp -q $dir/clickhouse.zip $OBS_CH:$bdir/$name.zip \
+    && docker exec -u 0 $OBS_CH chown clickhouse:clickhouse $bdir/$name.zip \
+    || { print -u2 "obs: copying the backup into ClickHouse failed; nothing changed"; return 1; }
+  print "obs: stopping the ingester and the UI…"
+  _obs_compose stop ingester signoz-signoz-0 >/dev/null 2>&1
+  # Safety net: the current data, so a failed restore puts it back as it was.
+  local -a have; have=(${(f)"$(_obs_ch_q "SELECT name FROM system.databases WHERE name IN ('${(j:',':)dbs}')")"})
+  if (( $#have )); then
+    _obs_ch_q "BACKUP DATABASE ${(j:, DATABASE :)have} TO Disk('backups', '$pre.zip')" >/dev/null || {
+      print -u2 "obs: couldn't save the current data first; nothing changed"
+      docker exec $OBS_CH rm -f $bdir/$name.zip; _obs_compose start signoz-signoz-0 ingester >/dev/null 2>&1; return 1; }
+  fi
+  _obs_restore_dbs() {  # archive, databases…
+    local zip=$1 d; shift
+    for d in "$@"; do _obs_ch_q "DROP DATABASE IF EXISTS $d SYNC" || return 1; done
+    _obs_ch_q "RESTORE DATABASE ${(j:, DATABASE :)@} FROM Disk('backups', '$zip')" >/dev/null
+  }
+  print "obs: restoring ClickHouse…"
+  if ! _obs_restore_dbs $name.zip $dbs; then
+    print -u2 "obs: RESTORE failed; putting the previous data back…"
+    if (( $#have )) && _obs_restore_dbs $pre.zip $have; then
+      print -u2 "obs: the previous data is back; nothing changed (backup: $dir)"
+      docker exec $OBS_CH rm -f $bdir/$name.zip $bdir/$pre.zip
+    else
+      print -u2 "obs: putting it back failed too. The data from before is in ClickHouse at $bdir/$pre.zip:"
+      print -u2 "     RESTORE DATABASE ${(j:, DATABASE :)have} FROM Disk('backups', '$pre.zip')"
+    fi
+    _obs_compose start signoz-signoz-0 ingester >/dev/null 2>&1
+    return 1
+  fi
+  docker exec $OBS_CH rm -f $bdir/$name.zip $bdir/$pre.zip
+  print "obs: restoring Postgres…"
+  docker exec -i $OBS_PG pg_restore -U signoz -d signoz --clean --if-exists --no-owner < $dir/postgres.dump \
+    || print -u2 "obs: pg_restore reported problems (often harmless notices); check the UI"
+  # Checked before the ingester starts again (it writes at once).
+  if _obs_row_counts | diff -q - $dir/row_counts.tsv >/dev/null; then
+    print "obs: restored; row counts match the backup"
+  else
+    print "obs: restored, but row counts differ from the backup's row_counts.tsv:"
+    _obs_row_counts | diff - $dir/row_counts.tsv | sed 's/^/  /'
+  fi
+  _obs_compose start signoz-signoz-0 ingester >/dev/null 2>&1
+  return 0
+}
+# Rows per SigNoz table (not rollup: its views refresh on their own and append
+# rows that merge away later, so raw counts there move without new data).
+_obs_row_counts() {
+  _obs_ch_q "SELECT concat(database, '.', table, '\t', toString(sum(rows))) FROM system.parts
+             WHERE active AND database LIKE 'signoz%' GROUP BY database, table ORDER BY 1"
 }

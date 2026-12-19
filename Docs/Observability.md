@@ -237,6 +237,103 @@ prompts per day by agent) and **Cursor** (by model, by project). Alert:
     the run's trace. The guard hook's blocks (Claude Code's own Bash) are
     still only in `blocked.jsonl`, so `toolshelf_report` shows both.
 
+## Keeping history (2026-12-19)
+
+SigNoz deletes raw data after its retention period. Until Dec 2026 that was
+15 days for logs and traces and 30 for metrics, so logs and traces from before
+4 Dec 2026 are gone. Three things keep the history:
+
+**1. Retention: 90 days.** Set it in SigNoz itself, so its own records agree:
+`http://localhost:18080/settings` → Logs, Traces and Metrics → **Total
+Retention Period** → 90 days. The page calls `POST /api/v2/settings/ttl`
+(logs) and `/api/v1/settings/ttl` (traces, metrics). The cost is disk only:
+everything stored was about 350 MB, and ClickHouse's memory is capped
+separately (the casting: 2.5 GB, a 512 MB mark cache).
+
+Logs keep each row's retention in a `_retention_days` column, set when the
+row arrives (15 before the change). After changing the setting, check that
+older rows moved too:
+
+```sql
+SELECT _retention_days, count() FROM signoz_logs.logs_v2 GROUP BY 1
+```
+
+If rows still say 15, extend them by hand:
+`ALTER TABLE signoz_logs.logs_v2 UPDATE _retention_days = 90 WHERE _retention_days = 15`.
+
+**2. Daily rollups, kept for good** (`obs_rollups`;
+`DotFiles/config/signoz/rollups/`).
+- **What:** three ClickHouse tables in the database `rollup`, one row per IST
+  day and dimension set, with no TTL. They take a few MB a year.
+
+  | Table | One row per | Holds |
+  |---|---|---|
+  | `usage_daily` | agent × repo/project × model × event | events, prompts, model calls, input/output/cache tokens, cost, sessions |
+  | `tools_daily` | agent × project × tool | calls, successes, total time. Tools are named like `claude_tools.sql`: `mcp:<server>/<tool>`, `bash:<program>` |
+  | `toolshelf_daily` | app × config × project × tools × mode | runs, failures, total time |
+
+  The mapping is the dashboards' own (`usage_by_agent.sql`), so totals match:
+  checked 2026-12-19, every agent's events and cost over 7 days were equal.
+- **Refresh:** refreshable materialized views recompute the last 3 whole IST
+  days every hour, inside ClickHouse, so a sleeping Mac or a missed command
+  loses nothing. The tables are `ReplacingMergeTree`: a recomputed day replaces
+  the old row, but only after a merge, so **read them with `FINAL`**:
+
+  ```sql
+  SELECT day, agent, sum(cost_usd), sum(output_tokens) FROM rollup.usage_daily FINAL GROUP BY ALL ORDER BY day
+  ```
+- **The first run** fills every day still stored:
+  - From logs and traces, starting the day after the first stored day (that
+    day may be partial, because retention drops whole parts).
+  - For the earlier days, from Claude Code's metrics: cost, tokens and sessions
+    per config, repo and model (`source = 'metrics'`, no prompt counts). On
+    2026-12-19 that covered 19 Nov → 4 Dec. Metrics expire too, so run
+    `obs_rollups` soon after deploying.
+- **Refill:** `obs_rollups --backfill` refills every day still stored, for
+  example after more than 3 days without SigNoz.
+- **`sessions`** counts distinct sessions within one row, so don't sum it
+  across rows.
+
+**3. Backup and restore** (`obs_backup`, `obs_restore`, in `64-observability.zsh`).
+- **What a backup holds:**
+  - `clickhouse.zip`: ClickHouse's own `BACKUP` of every `signoz_*` database
+    plus `rollup`, consistent while running. It goes to the `backups` disk set
+    up in the casting, and is then copied out.
+  - `postgres.dump`: `pg_dump` of SigNoz's account, dashboards, alerts and
+    channels.
+  - `BACKUP_INFO`: the image pins and database list.
+  - `row_counts.tsv` and the casting.
+- **Where it goes:** `~/.local/share/signoz/backups/signoz-<ts>/`, then
+  copied into each folder in `$OBS_BACKUP_DIRS`. The default is
+  `~/Library/Mobile Documents/com~apple~CloudDocs/Backups/signoz` (iCloud
+  Drive). Add an external disk in `~/.zshrc.local`, for example
+  `OBS_BACKUP_DIRS+=(/Volumes/Backup/signoz)`. A folder whose parent is
+  missing (a disk that isn't plugged in) is skipped with a note. The newest
+  `$OBS_BACKUP_KEEP` backups (default 8) are kept in each place.
+  - Use **copies, not symlinks**: iCloud and Google Drive don't sync what a
+    symlink inside them points to. Writing through a symlink to a folder that
+    lives in iCloud is fine.
+- **Restore** (same Mac, or a new one):
+  1. Deploy the dotfiles, then `costart`.
+  2. `obs_forge && obs_start`. The pinned images give the same ClickHouse
+     version; `obs_restore` refuses a backup from a different one.
+  3. `obs_restore <folder>`. No need to create an account first: Postgres is
+     restored too. It:
+     - stops the ingester and the UI, and saves the current data inside
+       ClickHouse as a safety net;
+     - drops each backed-up database with `SYNC`, so Keeper forgets its
+       replicas, and restores it;
+     - restores Postgres;
+     - compares row counts with the backup and starts the services again.
+
+     If the ClickHouse restore fails, it puts the safety-net copy back, so
+     nothing is lost. Log in with your old account.
+- **Test:** `zsh -f tests/signoz/history-test.zsh` (Colima running, about a
+  minute). It runs a throwaway Keeper, ClickHouse and Postgres from the pinned
+  images on an internal network, with stand-in SigNoz tables. It checks the
+  rollup numbers, refreshes, backup copies and pruning, a full restore, and a
+  failed restore that leaves the data as it was.
+
 ## Notes
 
 - **When SigNoz isn't running,** exports fail quietly and Claude Code works
