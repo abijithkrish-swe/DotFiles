@@ -52,3 +52,38 @@ spec:
         - op: replace
           path: /services/signoz-signoz-0/ports/0
           value: "18080:8080"
+    # ClickHouse is sized for a server by default: up to 90% of the VM's RAM
+    # (~7 GB of Colima's 8) and a 5 GB mark cache, so over days it grew toward
+    # the whole VM. The data is small (~350 MB on disk, Dec 2026). Caps:
+    #   2.5 GB for the server; queries and merges fail politely above it
+    #   512 MB mark cache, 256 MB index caches
+    # Plus a "backups" disk inside the data volume for obs_backup/obs_restore
+    # (ClickHouse BACKUP/RESTORE); obs_backup copies each backup out to the Mac.
+    # `add` (not replace): forging fails loudly if a future Foundry already
+    # sets one of these, instead of silently keeping its value.
+    - target: deployment/telemetrystore/clickhouse/config-0-0.yaml
+      operations:
+        - op: add
+          path: /max_server_memory_usage
+          value: 2684354560
+        - op: add
+          path: /mark_cache_size
+          value: 536870912
+        - op: add
+          path: /index_mark_cache_size
+          value: 268435456
+        - op: add
+          path: /primary_index_cache_size
+          value: 268435456
+        - op: add
+          path: /storage_configuration
+          value:
+            disks:
+              backups:
+                type: local
+                path: /var/lib/clickhouse/backups/
+        - op: add
+          path: /backups
+          value:
+            allowed_disk: backups
+            allowed_path: /var/lib/clickhouse/backups/
