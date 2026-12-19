@@ -57,6 +57,39 @@ toolshelf_mode bouncer >/dev/null
 out=$(cd $T/proj && codex exec hi 2>/dev/null)
 check "codex in bouncer mode: unchanged"       "[[ \$out == 'exec hi' ]]"
 
+# guide while guide mode is on: the same session, a new end time, no orphaned snapshot
+print -l "brew	jq 1.7" > $T/inv
+toolshelf_mode guide --until +1h --project $T/proj >/dev/null
+snap1=$(mode snapshot) started1=$(mode started) n1=$(print -l $XDG_STATE_HOME/toolshelf/guide/*(N/) | wc -l)
+out=$(toolshelf_mode guide --until +3h 2>&1)
+check "guide while on: says it's the same session" "[[ \$out == *'already on'*'same session'* ]]"
+check "guide while on: same snapshot and start"  "[[ \$(mode snapshot) == \$snap1 && \$(mode started) == \$started1 ]]"
+check "guide while on: no new session folder"    "(( \$(print -l $XDG_STATE_HOME/toolshelf/guide/*(N/) | wc -l) == n1 ))"
+check "guide while on: until moved to ~3 h"      "(( \$(mode until) - \$(date +%s) > 10700 ))"
+check "guide while on: scope kept when not given" "[[ \$(mode project) == ${T:A}/proj ]]"
+toolshelf_mode bouncer >/dev/null
+check "guide while on: one report for the session" "[[ -f \$snap1/report.txt ]]"
+
+# guide after an expired, unreported session: that report first, then a new session
+toolshelf_mode guide --until +1h >/dev/null
+snap2=$(mode snapshot)
+sed -i '' "s/^until=.*/until=$(( $(date +%s) - 5 ))/" $XDG_CONFIG_HOME/agents/mode
+out=$(toolshelf_mode guide --until +1h 2>&1)
+check "guide after expiry: old session reported"  "[[ -f \$snap2/report.txt && \$out == *'expired without a report'* ]]"
+check "guide after expiry: a new session started" "[[ \$(mode mode) == guide && \$(mode snapshot) != \$snap2 ]]"
+toolshelf_mode bouncer >/dev/null
+
+# Docker unreachable at the end: its images aren't listed as removed
+toolshelf_mode guide --until +1h >/dev/null
+snap3=$(mode snapshot)
+print -l "brew	jq 1.7" "docker-image	a:1" "docker-image	b:2" | LC_ALL=C sort -u > $snap3/before.txt
+print -l "brew	jq 1.7" "meta	docker-unreachable" > $T/inv
+out=$(toolshelf_mode bouncer 2>&1)
+check "docker unreachable: nothing listed as removed" "[[ \$out == *'Removed or upgraded away (0)'* ]]"
+check "docker unreachable: the report says so"        "[[ \$out == *'Docker images: not compared'* ]]"
+check "docker unreachable: meta line isn't an install" "[[ \$out == *'Installed while guide mode was on (0)'* ]]"
+print -l "brew	jq 1.7" "brew	git 2.50" > $T/inv
+
 # expired guide mode: the next interactive shell reports once
 toolshelf_mode guide --until +1m >/dev/null
 sed -i '' "s/^until=.*/until=$(( $(date +%s) - 5 ))/" $XDG_CONFIG_HOME/agents/mode

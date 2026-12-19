@@ -20,6 +20,9 @@
 # snapshots again and writes the report: every overridden command, grouped,
 # and every install or removal, with the command that undoes it. It also
 # sends a toolshelf.guide_report event to SigNoz (Telegram alert).
+# `guide` while guide mode is on extends that session (one report); after it
+# expired unreported, it writes that report first. Docker unreachable at either
+# end: images aren't compared (noted in the report) rather than listed as removed.
 #
 # State: ~/.config/agents/mode (agents can't write it, and the blocklist stops
 # them running this command), reports in ~/.local/state/toolshelf/guide/<id>/.
@@ -92,8 +95,14 @@ _tsm_inventory() {
   print -rl -- ~/Components/*/*(N/) | sed "s|^$HOME/Components/||" | _tsm_tag components
   print -rl -- /Applications/*.app(N:t) ~/Applications/*.app(N:t) | _tsm_tag app
   print -rl -- ~/Library/LaunchAgents/*(N:t) | _tsm_tag launch-agent
-  if (( $+commands[docker] )) && docker info >/dev/null 2>&1; then
-    docker images --format '{{.Repository}}:{{.Tag}}' 2>/dev/null | grep -v '<none>' | _tsm_tag docker-image
+  if (( $+commands[docker] )); then
+    # Colima stopped (or another context): say so, or every image would look
+    # removed (the 13–18 Dec reports listed 20 "removed" images that were there).
+    if docker info >/dev/null 2>&1; then
+      docker images --format '{{.Repository}}:{{.Tag}}' 2>/dev/null | grep -v '<none>' | _tsm_tag docker-image
+    else
+      print -r -- $'meta\tdocker-unreachable'
+    fi
   fi
   return 0
 }
@@ -132,6 +141,13 @@ _tsm_report() {
   local -a added removed
   added=("${(@f)$(LC_ALL=C comm -13 $dir/before.txt $dir/after.txt)}"); added=(${added:#})
   removed=("${(@f)$(LC_ALL=C comm -23 $dir/before.txt $dir/after.txt)}"); removed=(${removed:#})
+  added=(${added:#meta$'\t'*}) removed=(${removed:#meta$'\t'*})
+  # Docker unreachable at either end: its images weren't compared.
+  local docker_note=""
+  if grep -q $'^meta\tdocker-unreachable' $dir/before.txt $dir/after.txt 2>/dev/null; then
+    added=(${added:#docker-image$'\t'*}) removed=(${removed:#docker-image$'\t'*})
+    docker_note="Docker images: not compared (Docker wasn't reachable when guide mode started or ended)"
+  fi
   n_over=$#over n_add=$#added n_rm=$#removed
   {
     print "toolshelf guide mode: $(date -r $started '+%a %d %b %H:%M') → $(date -r $ended '+%a %d %b %H:%M')"
@@ -151,6 +167,7 @@ _tsm_report() {
     print "== Removed or upgraded away ($n_rm)"
     if (( n_rm )); then for line in $removed; do printf '  - %-22s %s\n' "${line%%$'\t'*}" "${line#*$'\t'}"; done
     else print "  none"; fi
+    [[ -n $docker_note ]] && print "  ($docker_note)"
     print
     print "Full log: jq 'select(.guide == true)' $log   ·   this report: $r"
   } > $r
@@ -203,7 +220,7 @@ toolshelf_mode() {
         print "bouncer mode (normal). Start a trusted night run with: toolshelf_mode guide [--until 08:00] [--project DIR]"
       fi ;;
     guide)
-      local until="" t
+      local until="" t p
       local -a projects
       while (( $# )); do
         case $1 in
@@ -223,7 +240,31 @@ toolshelf_mode() {
         until=$(date -j -f '%Y-%m-%d %H:%M' "$(date +%Y-%m-%d) 08:00" +%s)
         (( until <= $(date +%s) )) && until=$(( until + 86400 ))
       fi
-      local id=$(date +%Y%m%d-%H%M) now=$(date +%s)
+      # Already in guide mode: overwriting the mode file would orphan that
+      # session (no report ever; 4 of 12 sessions in Dec 2026). Still on →
+      # same session, new end time (and the new scope, if given). Expired but
+      # not closed yet (no new shell since) → its report first, then a new one.
+      if [[ $(_tsm_get mode) == guide ]]; then
+        local old_until=$(_tsm_get until)
+        if [[ $old_until == <-> && $old_until -gt $(date +%s) && -d $(_tsm_get snapshot) ]]; then
+          local -a keep; keep=(${(f)"$(sed -n 's/^project=//p' $_TSM_FILE)"})
+          (( $#projects )) || projects=($keep)
+          { print "mode=guide"; print "until=$until"; print "started=$(_tsm_get started)"; print "snapshot=$(_tsm_get snapshot)"
+            for p in $projects; do print "project=$p"; done } > $_TSM_FILE.tmp && mv $_TSM_FILE.tmp $_TSM_FILE
+          if (( $#projects )); then print -rl -- $projects > $(_tsm_get snapshot)/projects
+          else rm -f $(_tsm_get snapshot)/projects; fi
+          print "Guide mode was already on (since $(date -r $(_tsm_get started) '+%a %H:%M')): same session, now until $(date -r $until '+%a %H:%M'), ${${(j:, :)projects}:-all projects}."
+          print "One report covers the whole session. Agents keep running; nothing to reconnect."
+          return 0
+        fi
+        print "The last guide session expired without a report; writing it first:"
+        _tsm_finish
+        print
+      fi
+      local id=$(date +%Y%m%d-%H%M) now=$(date +%s) n=2
+      # A second session in the same minute gets its own folder.
+      local base=$id
+      while [[ -e $_TSM_DIR/$id ]]; do id=$base-$n; (( n++ )); done
       local dir=$_TSM_DIR/$id; mkdir -p $dir
       print -n "Snapshotting what's installed… "
       _tsm_inventory | LC_ALL=C sort -u > $dir/before.txt
