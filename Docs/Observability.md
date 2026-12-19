@@ -325,8 +325,9 @@ rollups may count those days twice; their next refresh fixes it.
   copied into each folder in `$OBS_BACKUP_DIRS`. The default is
   `~/Library/Mobile Documents/com~apple~CloudDocs/Backups/signoz` (iCloud
   Drive). Add an external disk in `~/.zshrc.local`, for example
-  `OBS_BACKUP_DIRS+=(/Volumes/Backup/signoz)`. A folder whose parent is
-  missing (a disk that isn't plugged in) is skipped with a note. The newest
+  `OBS_BACKUP_DIRS+=(/Volumes/Backup/signoz)`. A folder on a disk that isn't
+  plugged in (`/Volumes/<disk>` missing) is skipped with a note; any other
+  missing folder is created. The newest
   `$OBS_BACKUP_KEEP` backups (default 8) are kept in each place.
   - Use **copies, not symlinks**: iCloud and Google Drive don't sync what a
     symlink inside them points to. Writing through a symlink to a folder that

@@ -229,9 +229,12 @@ obs_backup() {
   _obs_row_counts > $dir/row_counts.tsv
   [[ -f $OBS_CASTING ]] && cp $OBS_CASTING $dir/casting.yaml
   print "obs: $dir ($(du -sh $dir | cut -f1))"
+  local vols=${OBS_VOLUMES:-/Volumes} disk
   for target in $OBS_BACKUP_DIRS; do
-    if [[ ! -d ${target:h} ]]; then
-      print -u2 "obs: skipped $target (${target:h} doesn't exist)"; continue
+    # A disk that isn't plugged in is skipped; any other folder is created.
+    if [[ $target == $vols/* ]]; then
+      disk=$vols/${${target#$vols/}%%/*}
+      [[ -d $disk ]] || { print -u2 "obs: skipped $target ($disk isn't mounted)"; continue; }
     fi
     mkdir -p $target && cp -R $dir $target/ && print "obs: copied to $target/$name" \
       || print -u2 "obs: copying to $target failed"

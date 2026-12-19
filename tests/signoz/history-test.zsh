@@ -47,7 +47,9 @@ export DOCKER_CONFIG=${DOCKER_CONFIG:-$HOME/.docker}
 export HOME=$T XDG_CONFIG_HOME=$T/.config XDG_DATA_HOME=$T/.local/share
 mkdir -p $XDG_CONFIG_HOME/signoz && cp -R $REPO/DotFiles/config/signoz/rollups $XDG_CONFIG_HOME/signoz/
 OBS_CH=$CH OBS_PG=$PG OBS_BACKUP_LOCAL=$T/local OBS_BACKUP_KEEP=2
-mkdir -p "$T/iCloud/Backups"; typeset -ga OBS_BACKUP_DIRS=("$T/iCloud/Backups/signoz" "$T/no-such-drive/signoz")
+# iCloud Drive exists, its Backups folder not yet (as on a real Mac); one disk mounted, one not.
+mkdir -p "$T/iCloud" "$T/Volumes/Disk1"; OBS_VOLUMES=$T/Volumes
+typeset -ga OBS_BACKUP_DIRS=("$T/iCloud/Backups/signoz" "$T/Volumes/Disk1/signoz" "$T/Volumes/Unplugged/signoz")
 source $REPO/DotFiles/zsh.d/64-observability.zsh
 _obs_compose() { print -r -- "$*" >> $T/compose.log; }   # the UI/ingester aren't part of this stack
 q() { docker exec $CH clickhouse-client -q "$1"; }
@@ -130,7 +132,8 @@ check "backup: clickhouse.zip, postgres.dump, BACKUP_INFO, row counts" \
 check "backup: lists signoz_* and rollup"      "grep -q 'DATABASE rollup' $B/BACKUP_INFO && grep -q 'DATABASE signoz_logs' $B/BACKUP_INFO"
 check "backup: records the image pins"         "grep -q \"clickhouse_image=$CH_IMG\" $B/BACKUP_INFO"
 check "backup: copied to the iCloud folder"    "[[ -s $T/iCloud/Backups/signoz/${B:t}/clickhouse.zip ]]"
-check "backup: a missing drive is skipped, said so" "[[ \$out == *'skipped'*no-such-drive* ]]"
+check "backup: copied to the mounted disk"   "[[ -s $T/Volumes/Disk1/signoz/${B:t}/clickhouse.zip ]]"
+check "backup: an unplugged disk is skipped, said so" "[[ \$out == *skipped*Unplugged*mounted* ]]"
 check "backup: nothing left inside ClickHouse" "[[ -z \$(docker exec $CH ls /var/lib/clickhouse/backups/) ]]"
 
 # --- disaster, then obs_restore -----------------------------------------------
