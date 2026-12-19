@@ -259,8 +259,25 @@ older rows moved too:
 SELECT _retention_days, count() FROM signoz_logs.logs_v2 GROUP BY 1
 ```
 
-If rows still say 15, extend them by hand:
-`ALTER TABLE signoz_logs.logs_v2 UPDATE _retention_days = 90 WHERE _retention_days = 15`.
+They don't: the setting changes only the column's default, for new rows
+(checked 2026-12-19: 245,545 rows still at 15). `_retention_days` is part of
+the partition key, so `ALTER … UPDATE` is refused ("Cannot UPDATE key
+column"). Instead, copy the old rows with 90 and then delete the 15-day ones,
+in both logs tables. Run `obs_backup` first. In
+`docker exec -it signoz-telemetrystore-clickhouse-0-0 clickhouse-client`:
+
+```sql
+INSERT INTO signoz_logs.logs_v2 SELECT * REPLACE (90 AS _retention_days) FROM (SELECT * FROM signoz_logs.logs_v2 WHERE _retention_days = 15);
+INSERT INTO signoz_logs.logs_v2_resource SELECT * REPLACE (90 AS _retention_days) FROM (SELECT * FROM signoz_logs.logs_v2_resource WHERE _retention_days = 15);
+-- check: each table now has as many 90 rows as 15 rows
+SELECT _retention_days, count() FROM signoz_logs.logs_v2 GROUP BY 1;
+ALTER TABLE signoz_logs.logs_v2 DELETE WHERE _retention_days = 15 SETTINGS mutations_sync = 2;
+ALTER TABLE signoz_logs.logs_v2_resource DELETE WHERE _retention_days = 15 SETTINGS mutations_sync = 2;
+```
+
+The filter must stay in the subquery: the `REPLACE` alias also applies in a
+`WHERE` next to it, which would then match nothing. For up to an hour the
+rollups may count those days twice; their next refresh fixes it.
 
 **2. Daily rollups, kept for good** (`obs_rollups`;
 `DotFiles/config/signoz/rollups/`).
