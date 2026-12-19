@@ -244,7 +244,12 @@ obs_backup() {
     _obs_prune $target
   done
   _obs_prune $OBS_BACKUP_LOCAL
-  (( $#OBS_BACKUP_DIRS )) || print "obs: only on this Mac. For a copy elsewhere, set OBS_BACKUP_DIRS in ~/.zshrc.local (e.g. a folder symlinked into iCloud)"
+  if (( ! $#OBS_BACKUP_DIRS )); then
+    print "obs: this backup is only on this Mac. To also copy it elsewhere (a folder"
+    print "     symlinked into iCloud, a disk), add a line like this to ~/.zshrc.local:"
+    print "       OBS_BACKUP_DIRS=(~/Personal/Backups/signoz /Volumes/MyDisk/signoz)"
+    print "     then open a new terminal and run obs_backup again."
+  fi
   return 0
 }
 _obs_prune() {
