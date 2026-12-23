@@ -21,7 +21,9 @@ Usage & cleanup:
   docker_clean cache        # build cache
   docker_clean dangling     # untagged images
   docker_clean images lorebase 3 -n   # dry run: all lorebase tags except the newest 3
-  docker_clean containers   # stopped containers
+  docker_clean containers   # stopped containers; asks which to keep (numbers or names)
+  docker_clean containers --keep mysqllab -n   # preview, keeping mysqllab
+                            # always keep some: DOCKER_CLEAN_KEEP=(mysqllab) in ~/.zshrc.local
   docker_clean volumes      # unused volumes, one by one (app data! never signoz-*)
                             # every step asks first; pinned and in-use images are kept
   colima ssh -- sudo fstrim -av   # afterwards: give the freed space back to macOS

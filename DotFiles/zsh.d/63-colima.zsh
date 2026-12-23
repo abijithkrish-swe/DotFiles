@@ -126,9 +126,44 @@ docker_clean() {
       read -q "ans?Remove these ${#doomed} images? [y/N] "; echo
       [[ $ans == y ]] && docker rmi "${doomed[@]}" >/dev/null && echo "Removed ${#doomed}." && docker system df | sed -n '1,2p' ;;
     containers)
-      docker ps -a --filter status=exited --filter status=created --format '  {{.Names}}  ({{.Image}}, {{.Status}})'
-      read -q "ans?Remove all stopped containers? [y/N] "; echo
-      [[ $ans == y ]] && docker container prune -f ;;
+      # Stopped containers, minus the ones to keep: --keep a,b (repeatable),
+      # DOCKER_CLEAN_KEEP=(…) in ~/.zshrc.local, or picked at the prompt.
+      # Removing a container never deletes its volumes.
+      local -a stopped keep doomed picks; local c p dry=0 cli=0 i=0
+      keep=(${DOCKER_CLEAN_KEEP[@]})
+      shift
+      while (( $# )); do
+        case $1 in
+          --keep)   [[ -n $2 ]] || { echo "--keep needs a name"; return 1 }
+                    keep+=(${(s:,:)2}); cli=1; shift 2 ;;
+          --keep=*) keep+=(${(s:,:)${1#--keep=}}); cli=1; shift ;;
+          -n)       dry=1; shift ;;
+          *) echo "usage: docker_clean containers [--keep NAME[,NAME…]] [-n]"; return 1 ;;
+        esac
+      done
+      stopped=(${(f)"$(docker ps -a --filter status=exited --filter status=created --format '{{.Names}}')"})
+      (( ${#stopped} )) || { echo "No stopped containers."; return 0 }
+      echo "Stopped containers:"
+      for c in $stopped; do
+        (( ++i ))
+        if (( ${keep[(Ie)$c]} )); then printf '  %2d  %s  (keep)\n' $i $c; else printf '  %2d  %s\n' $i $c; fi
+      done
+      # Ask which to keep, unless --keep was given or there's no terminal
+      if (( ! cli && ! dry )) && [[ -t 0 ]]; then
+        read "p?Keep any others? Numbers or names, space-separated (Enter = none): "
+        for c in ${=p}; do
+          if [[ $c == <-> ]] && (( c >= 1 && c <= ${#stopped} )); then keep+=(${stopped[c]})
+          elif (( ${stopped[(Ie)$c]} )); then keep+=($c)
+          else echo "  (no stopped container '$c': ignored)"; fi
+        done
+      fi
+      for c in $stopped; do (( ${keep[(Ie)$c]} )) || doomed+=($c); done
+      (( ${#doomed} )) || { echo "Nothing to remove."; return 0 }
+      echo "Remove ${#doomed}: ${doomed[*]}"
+      (( dry )) && { echo "(dry run: nothing removed)"; return 0 }
+      [[ -t 0 ]] || { echo "Needs a terminal to confirm (preview with -n)."; return 1 }
+      read -q "ans?Remove these ${#doomed} containers? [y/N] "; echo
+      [[ $ans == y ]] && docker rm "${doomed[@]}" >/dev/null && echo "Removed ${#doomed}." ;;
     volumes)
       local v size
       for v in $(docker volume ls -q --filter dangling=true); do
@@ -144,8 +179,11 @@ usage: docker_clean <what>        (see docker_usage first; each step asks before
   dangling                 untagged images
   images <repo> [N] [-n]   all tags of <repo> except the newest N (default 3); -n = dry run.
                            Keeps images pinned in the components manifest or used by a container.
-  containers               stopped containers
-  volumes                  unused volumes, one by one (never signoz-*)
+  containers [--keep a,b] [-n]
+                           stopped containers; asks which to keep (numbers or names)
+                           unless --keep is given. Always kept: DOCKER_CLEAN_KEEP=(…)
+                           in ~/.zshrc.local. Volumes are never deleted.
+  volumes                 unused volumes, one by one (never signoz-*)
 Afterwards, give the space back to macOS (the VM disk file doesn't shrink by itself):
   colima ssh -- sudo fstrim -av
 EOF
