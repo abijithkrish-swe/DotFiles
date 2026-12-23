@@ -21,8 +21,18 @@ coinfo() {
   echo "Kubernetes context: $(kubectl config current-context 2>/dev/null || echo none)"
 }
 
-# Without Kubernetes: a few hundred MiB less RAM and less idle CPU
-alias costart_lite='colima start'
+# Without Kubernetes: less RAM and less idle CPU. Colima saves the flags of the
+# last start in ~/.config/colima/default/colima.yaml, so after `costart` a plain
+# `colima start` brings Kubernetes back: say --kubernetes=false explicitly. A
+# running VM ignores new flags, so it has to be stopped first.
+costart_lite() {
+  if colima status >/dev/null 2>&1; then
+    echo "Colima is running. Stop it first (its containers stop too), then start lite:"
+    echo "  costop && costart_lite"
+    return 1
+  fi
+  colima start --kubernetes=false "$@"
+}
 
 # ---------------------------------------------------------------------
 # docker_usage: where Docker's memory and disk go (read-only)
