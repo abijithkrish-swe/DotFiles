@@ -272,9 +272,11 @@ launchd keeps running and `install.sh` restarts. It's opt-in: plain
 - `node dist/index.js --http` (`src/http.ts`): stateless Streamable HTTP on
   `127.0.0.1:7341/mcp`, with a fresh MCP server per request. There is no session
   to lose, so a restart is invisible to the apps.
-- launchd agent `com.toolshelf.mcp` (`~/Library/LaunchAgents/`), made from
-  `launchd/com.toolshelf.mcp.plist.in` by `src/launchd.ts`:
-  - `KeepAlive` and `RunAtLoad`.
+- Two launchd agents that take turns, `com.toolshelf.mcp.a` and `.b`
+  (`~/Library/LaunchAgents/`), made from `launchd/com.toolshelf.mcp.plist.in`
+  by `src/launchd.ts`:
+  - `RunAtLoad`; `KeepAlive` restarts only after a failed exit
+    (`SuccessfulExit false`).
   - `ProcessType Interactive`, so builds aren't throttled.
   - Log: `~/.local/state/toolshelf/http.log`.
   - `ExitTimeOut` = the drain time + 60 s.
@@ -282,14 +284,29 @@ launchd keeps running and `install.sh` restarts. It's opt-in: plain
   calling app's: `HOME`, a fixed `PATH`, non-default `COMPONENTS`/manifest/XDG
   paths, the proxy (`TOOLSHELF_PROXY`, `https_proxy`/`http_proxy`/`no_proxy`)
   and `TOOLSHELF_OTLP_ENDPOINT`. Change the proxy → `./install.sh --http-restart`.
-- **Restart** (`install.sh`): it reads `/health` and says how many calls are
-  running. Then `launchctl kill TERM`: the server stops taking requests (new
-  ones get 503), lets running calls finish (up to `TOOLSHELF_HTTP_DRAIN_SEC`,
-  default 900), and exits, and `KeepAlive` starts the new code. `install.sh`
-  waits for a new pid on `/health`. If the plist itself changed, it does
-  bootout + bootstrap instead, because launchd keeps the old definition.
-  `kickstart -k` is not used: its man page doesn't say it waits for
-  `ExitTimeOut`. Plain `./install.sh` restarts the agent too when it's loaded.
+- **Install = handover** (`install.sh`, since 23 Dec 2026). Before, a restart
+  drained running calls first, and every app got "restarting, retry" for up to
+  15 minutes (9 minutes on 23 Dec, behind long e2e runs). Now:
+  1. It starts the idle agent on the new code: bootout (it's stopped, so
+     instant, and launchd drops the old definition) + bootstrap. The new server
+     finds the port taken and retries every 50 ms.
+  2. `launchctl kill TERM` to the serving agent. That server closes its
+     listening socket at once (the new one binds within ~50 ms) and finishes
+     its running calls on their open connections, up to
+     `TOOLSHELF_HTTP_DRAIN_SEC` (900).
+  3. When done, it exits 0 if another server holds the port (launchd leaves it
+     stopped), else 1 (launchd starts it again, so a stray SIGTERM never leaves
+     no server).
+  4. `install.sh` waits for a new pid on `/health` (about a second).
+
+  If the idle agent is still finishing an earlier install's calls, `install.sh`
+  waits for it first. At login both agents start: the second finds a toolshelf
+  server on the port for `TOOLSHELF_HTTP_TAKEOVER_SEC` (30), exits 0 and stays
+  stopped. The first install moves off the old single agent
+  `com.toolshelf.mcp` (bootout in the background: its calls finish there; its
+  plist is removed). Plain `./install.sh` hands over too when an agent is
+  loaded. Tests: `test/handover.test.mjs` (two real servers),
+  `test/install-http.test.mjs` (a fake launchctl).
 - **Who's calling:** the `X-Toolshelf-Client` and `X-Toolshelf-Config` headers
   label telemetry per request (`agent.client`, `agent.config`,
   `toolshelf.transport=http`).
