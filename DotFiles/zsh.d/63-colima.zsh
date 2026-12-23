@@ -3,7 +3,13 @@
 # No effect unless you run the aliases below (does NOT auto-start anything).
 
 # Basic lifecycle
-alias costart='colima start --kubernetes'
+# --mount-inotify=false: Colima's (experimental) file watching shares and
+# watches all of $HOME, and keeps calling `docker ps`/`docker inspect` on every
+# change: dockerd sat at ~120% CPU while agents built (23 Dec 2026). Off, files
+# still sync, but containers get no change events: a dev server inside Docker
+# that hot-reloads must poll (CHOKIDAR_USEPOLLING=1, Vite server.watch.usePolling,
+# …) or start Colima with --mount-inotify=true for that work.
+alias costart='colima start --kubernetes --mount-inotify=false'
 alias corest='colima restart'
 alias costop='colima stop'
 alias codrop='colima delete -f'            # destroy VM (images/volumes inside are lost)
@@ -31,7 +37,7 @@ costart_lite() {
     echo "  costop && costart_lite"
     return 1
   fi
-  colima start --kubernetes=false "$@"
+  colima start --kubernetes=false --mount-inotify=false "$@"   # later flags win
 }
 
 # ---------------------------------------------------------------------

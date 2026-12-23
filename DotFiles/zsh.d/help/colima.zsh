@@ -6,6 +6,9 @@ Colima — Docker & Kubernetes (no Docker Desktop)
 Start / Stop:
   costart                   # start Colima (Docker + Kubernetes)
   costart_lite              # start without Kubernetes (less RAM and idle CPU)
+                            # both: --mount-inotify=false (file watching of all ~ kept
+                            # dockerd at ~120% CPU). Hot-reload inside a container must
+                            # poll, or: costop && costart_lite --mount-inotify=true
   corest                    # restart
   costop                    # stop
   colist                    # list Colima VMs (CPUs, RAM, disk)

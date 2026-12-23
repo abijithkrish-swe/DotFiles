@@ -193,7 +193,16 @@ docker stats --no-stream --format '{{.CPUPerc}}\t{{.MemUsage}}\t{{.Name}}' | sor
 ```
 
 - **`com.apple.Virtualization.VirtualMachine`** is the Colima VM: look at
-  `docker stats` for the container inside.
+  `docker stats` for the container inside. If the VM is busy but its
+  containers aren't, look inside the VM: `colima ssh -- top -bn1 | head -15`.
+  - **`dockerd` high** (it was ~120%): Colima's file watching. With
+    `mountInotify: true` in `~/.config/colima/default/colima.yaml` it watches
+    all of `~` and calls `docker ps`/`docker inspect` on every file change.
+    `costart`/`costart_lite` now start with `--mount-inotify=false`; fix a VM
+    started otherwise with `costop && costart_lite`. Files still sync, but a
+    hot-reloading dev server inside a container must poll.
+  - Otherwise, check what calls Docker: sample for `docker` commands with
+    `for i in $(seq 30); do ps -Ao ppid=,command= | grep '[d]ocker '; sleep 0.5; done | sort | uniq -c | sort -rn`.
 - **ClickHouse (SigNoz)**: what it spends on merges in the last hour. Its own
   monitoring tables are off (casting); if one shows up here again, see
   `Docs/Observability.md`.

@@ -26,6 +26,8 @@ Memory:
 
 CPU:
   docker stats --no-stream                      # what's busy inside the Colima VM
+  colima ssh -- top -bn1 | head -15             # VM busy, containers not: dockerd high = file
+                                                # watching on; costop && costart_lite fixes it
   docker ps --filter name=toolshelf-            # a stuck agent container: docker rm -f <name>
   # StorageManagement high: close System Settings -> Storage
 EOF
