@@ -251,6 +251,20 @@ and save each row. The page calls `POST /api/v2/settings/ttl`
 everything stored was about 350 MB, and ClickHouse's memory is capped
 separately (the casting: 2.5 GB, a 512 MB mark cache).
 
+The casting also turns off ClickHouse's own monitoring tables (`metric_log`,
+`trace_log`, `text_log` and five more), which SigNoz never reads. In Dec 2026
+merging `metric_log` alone took ~70% of a CPU core around the clock.
+`query_log` and `part_log` stay for debugging. Check what ClickHouse spends
+on merges in the last hour:
+
+```sh
+docker exec signoz-telemetrystore-clickhouse-0-0 clickhouse-client -q "
+  SELECT database, table, count() merges, round(sum(duration_ms)/1000) secs
+  FROM system.part_log
+  WHERE event_time > now() - 3600 AND event_type = 'MergeParts'
+  GROUP BY 1, 2 ORDER BY secs DESC LIMIT 5"
+```
+
 Logs keep each row's retention in a `_retention_days` column, set when the
 row arrives (15 before the change). After changing the setting, check that
 older rows moved too:

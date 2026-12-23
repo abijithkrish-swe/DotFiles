@@ -87,3 +87,26 @@ spec:
           value:
             allowed_disk: backups
             allowed_path: /var/lib/clickhouse/backups/
+        # ClickHouse's own monitoring tables, which SigNoz never reads. On
+        # 23 Dec 2026 metric_log alone (a column per internal counter, written
+        # every second) took ~2,450 s of CPU per hour in merges: ~70% of a core,
+        # day and night, for 13 MB of data. trace_log (query profiler) had
+        # grown to 436 MB. Kept, for debugging and cheap: query_log, part_log,
+        # error_log, session_log, query_thread_log, query_views_log.
+        # `remove` fails loudly if a future Foundry drops one of these.
+        - op: remove
+          path: /metric_log
+        - op: remove
+          path: /asynchronous_metric_log
+        - op: remove
+          path: /trace_log
+        - op: remove
+          path: /text_log
+        - op: remove
+          path: /processors_profile_log
+        - op: remove
+          path: /query_metric_log
+        - op: remove
+          path: /latency_log
+        - op: remove
+          path: /zookeeper_log
