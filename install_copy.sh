@@ -102,7 +102,7 @@ Verbs:
                            deploy offers it. If Mission Control is cloned, it
                            also asks about its hooks (see below).
 
-  mission-control [--remove]
+  mission-control [--dir <folder>] [--remove]
                            Mission Control's six session hooks (its dashboard
                            sees the Claude sessions you start yourself), in
                            every Claude config dir. Asks first, default no;
@@ -110,6 +110,15 @@ Verbs:
                            script (Scripts/mission-control-hooks.sh). Needs jq
                            and Node 26.7+ (an approved component is found).
                            --remove takes them out; everything else stays.
+
+  aiorca [--dir <folder>]  AIOrca / ACN's deny rules (Claude never reads or
+                           edits ~/.acn keys, tokens, state), from AIOrca's own
+                           skills/settings-snippet.json, in every Claude config.
+                           agents asks about it when AIOrca is cloned.
+
+                           Where projects are looked for: --dir, else $MC_DIR /
+                           $AIORCA_DIR (set them in ~/.zshrc.local on a device
+                           where the folder differs), else the usual folders.
 
   help                     Show this message.
 
@@ -990,6 +999,7 @@ cmd_agents() {
     fi
   fi
   mc_hooks_offer "$bkroot_home"
+  acn_rules_offer "$bkroot_home"
   say "✅ done. Backups (if anything existed): $bkroot_home"
   say "   Restart Claude Code sessions, and ChatGPT for Codex, to pick up the changes."
 }
@@ -1081,10 +1091,84 @@ mc_hooks_offer() {
   return 0
 }
 
+# -----------------------------------------------------------------------------
+# AIOrca / ACN deny rules (optional). ACN has no hooks: it only needs Claude
+# Code to never read or edit its keys, tokens and state under ~/.acn. The rules
+# come from AIOrca's own skills/settings-snippet.json (no copy here), merged
+# like ours: added to permissions.deny, everything else kept.
+# -----------------------------------------------------------------------------
+acn_find_snippet() {
+  for d in "${AIORCA_DIR:-}" "$HOME/Projects/Personal/AIOrca" "$HOME/Projects/AIOrca"; do
+    if [ -n "$d" ] && [ -f "$d/skills/settings-snippet.json" ]; then
+      printf '%s\n' "$d/skills/settings-snippet.json"; return 0
+    fi
+  done
+  return 0
+}
+
+acn_rules_missing() {   # SETTINGS-FILE SNIPPET → how many of its deny rules are missing
+  if [ ! -s "$1" ]; then jq '.permissions.deny | length' "$2"; return 0; fi
+  jq --slurpfile s "$2" '[$s[0].permissions.deny[] as $d | select(((.permissions.deny // []) | index($d)) == null)] | length' "$1"
+}
+
+acn_rules_apply() {   # BACKUP-ROOT SNIPPET
+  for d in $(claude_config_dirs); do
+    backup_path_into "$d/settings.json" "$1/${d#"$HOME"/}/settings.json"
+    say "    $d/settings.json:"
+    merge_claude_settings "$d/settings.json" "$2" "$(basename "$d")" | grep -c 'permissions.deny +' |
+      sed 's/^/      ACN deny rules added: /'
+  done
+  return 0
+}
+
+# Called by `agents`: when AIOrca is cloned, refresh if its rules are already
+# in place, else ask (default no).
+acn_rules_offer() {
+  bk="$1"; snip="$(acn_find_snippet)"
+  [ -n "$snip" ] || return 0
+  command -v jq >/dev/null 2>&1 || { say "   AIOrca found, but jq is missing: ACN rules skipped"; return 0; }
+  say "   AIOrca / ACN (${snip%/skills/settings-snippet.json})"
+  have=0
+  for d in $(claude_config_dirs); do
+    if [ "$(acn_rules_missing "$d/settings.json" "$snip")" -eq 0 ]; then have=1; fi
+  done
+  if [ "$have" -eq 1 ]; then
+    say "    deny rules already set up: adding any new ones"
+    acn_rules_apply "$bk" "$snip"; return 0
+  fi
+  printf '%s' "    Will this device run AIOrca / ACN? Adds deny rules for ~/.acn. [y/N] "
+  ans=""; IFS= read -r ans < "$MC_TTY" || ans=""
+  case "$ans" in
+    y|Y|yes|YES) acn_rules_apply "$bk" "$snip" ;;
+    *) say "    skipped (later: install_copy.sh aiorca)" ;;
+  esac
+  return 0
+}
+
+# install_copy.sh aiorca
+cmd_aiorca() {
+  case "${1:-}" in
+    --dir) [ $# -ge 2 ] || die "--dir needs a folder"; AIORCA_DIR=$2 ;;
+    "") ;;
+    *) die "aiorca takes only --dir <folder>" ;;
+  esac
+  command -v jq >/dev/null 2>&1 || die "aiorca needs jq"
+  snip="$(acn_find_snippet)"
+  [ -n "$snip" ] || die "AIOrca not found (set AIORCA_DIR, or clone it to ~/Projects/Personal/AIOrca)"
+  bk="$BACKUP_ROOT/$TS/home"
+  say "🔒 AIOrca / ACN deny rules ($snip)"
+  acn_rules_apply "$bk" "$snip"
+  say "✅ done. Backups: $bk. Restart Claude Code sessions to pick them up."
+  return 0
+}
+
 # install_copy.sh mission-control [--remove]
 cmd_mission_control() {
   bk="$BACKUP_ROOT/$TS/home"
   command -v jq >/dev/null 2>&1 || die "mission-control needs jq"
+  if [ "${1:-}" = --dir ]; then
+    [ $# -ge 2 ] || die "--dir needs a folder"; MC_DIR=$2; shift 2
+  fi
   case "${1:-}" in
     --remove)
       say "🧹 Removing Mission Control hooks (everything else stays)"
@@ -1113,7 +1197,7 @@ cmd_mission_control() {
                      say "   Check: with the hub running, start a new Claude session; it appears on the Sessions page." ;;
         *) say "   nothing changed" ;;
       esac ;;
-    *) die "mission-control takes no options except --remove" ;;
+    *) die "mission-control takes only [--dir <folder>] [--remove]" ;;
   esac
   return 0
 }
@@ -1222,6 +1306,7 @@ case "$verb" in
   identity) cmd_identity "$@" ;;
   agents)   cmd_agents "$@" ;;
   mission-control) cmd_mission_control "$@" ;;
+  aiorca) cmd_aiorca "$@" ;;
   ''|help|-h|--help) usage ;;
   *) printf '%s\n' "Unknown verb: $verb" >&2; usage; exit 1 ;;
 esac

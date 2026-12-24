@@ -113,5 +113,20 @@ out=$(cd $repo && HOME=$h MC_TTY=$h/yes sh install_copy.sh agents 2>&1); rc=$?
 check "no Mission Control: no question"                  "(( rc == 0 )) && [[ \$out != *'Mission Control'* ]]"
 rm -rf $h
 
+# 5. AIOrca / ACN deny rules: read from AIOrca's own snippet when it's cloned
+h=$(mkhome); mkdir -p $h/.claude
+(cd $repo && HOME=$h sh install_copy.sh deploy --force >/dev/null 2>&1)
+mkdir -p $h/Projects/Personal/AIOrca/skills
+print -r -- '{"permissions":{"deny":["Read(~/.acn/*/keys/**)","Edit(~/.acn/**)"]}}' >| $h/Projects/Personal/AIOrca/skills/settings-snippet.json
+print n >| $h/no; print y >| $h/yes
+acn() { jq '[.permissions.deny[]? | select(test("acn"))] | length' $h/.claude/settings.json }
+out=$(cd $repo && HOME=$h MC_TTY=$h/no sh install_copy.sh agents 2>&1); rc=$?
+check "agents with AIOrca, answer no: asks, adds nothing" "(( rc == 0 && \$(acn) == 0 )) && [[ \$out == *'Will this device run AIOrca'* ]]"
+out=$(cd $repo && HOME=$h MC_TTY=$h/yes sh install_copy.sh agents 2>&1); rc=$?
+check "answer yes: both rules added, guard kept"         "(( rc == 0 && \$(acn) == 2 )) && grep -q 'guard.sh' $h/.claude/settings.json"
+out=$(cd $repo && HOME=$h MC_TTY=$h/no sh install_copy.sh agents 2>&1); rc=$?
+check "already there: no question, no duplicates"        "(( rc == 0 && \$(acn) == 2 )) && [[ \$out != *'Will this device run AIOrca'* ]]"
+rm -rf $h
+
 print "\n$ok passed, $bad failed"
 (( bad == 0 ))
