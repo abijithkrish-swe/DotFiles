@@ -13,6 +13,8 @@ server (AI agents) all read it. Edits are picked up automatically.
 Commands
 --------
 components_check        # every tool: approved versions, flags, broken/unlisted
+components_brew [--update]  # versions linked to Homebrew (CocoaPods, Neovim): broken links,
+                        # pins, newer versions + the unpin/upgrade/link/deploy/pin steps
 components_status       # what is active in this shell (alias: status_components)
 components_reload       # force re-read of the manifest (rarely needed)
 components_images       # pinned Docker images: pulled or not, sizes, retired ones
