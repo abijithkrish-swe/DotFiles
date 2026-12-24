@@ -11,7 +11,10 @@
 #   zsh ~/.local/state/tmux-snapshots/latest.zsh
 # which recreates any session that doesn't exist yet (existing ones are
 # left alone), with the same window names, folders, and
-# `claude --resume <id>` typed into each window that had Claude running.
+# `claude --resume <id>` typed into each window that had Claude running, NOT
+# started: press Enter in a window to resume it. A restored session costs
+# ~110 MB even idle, and starting all 29 at once took ~3 GB (2026-12-24).
+# `zsh latest.zsh --start` starts them all, as before.
 #
 # Works with any number of Claude Code configs (e.g. `myclaude`, which sets
 # CLAUDE_CONFIG_DIR=~/.config/claude-personal). Each Claude process is asked
@@ -79,7 +82,11 @@ claude_id() {
   print -r -- "#!/bin/zsh -f"
   print -r -- "# tmux snapshot taken $(strftime '%a %d %b %Y %H:%M' $EPOCHSECONDS)"
   print -r -- "# Restore: zsh ${out/#$HOME/~}   (existing sessions are skipped)"
+  print -r -- "# Claude: its command is typed into each window but not started (each idle"
+  print -r -- "# session costs ~110 MB); press Enter in a window to start it. --start starts all."
   print -r -- "T=(command tmux -f ${(q)CONF})"
+  print -r -- 'START=0; [[ ${1-} == --start ]] && START=1'
+  print -r -- 'WAITING=()'
   print -r -- 'w() {  # session index name dir [claude-id [claude-config-dir]]'
   print -r -- '  if ! $T has-session -t "=$1" 2>/dev/null; then'
   print -r -- '    $T new-session -d -s "$1" -n "$3" -c "$4" || return'
@@ -90,8 +97,11 @@ claude_id() {
   print -r -- '  else return; fi'
   print -r -- '  local cl=claude'
   print -r -- '  [[ -n $6 ]] && cl="CLAUDE_CONFIG_DIR=${(q)6} claude"'
-  print -r -- '  [[ $5 == new ]] && $T send-keys -t "=$1:$2" "$cl" Enter'
-  print -r -- '  [[ -n $5 && $5 != new ]] && $T send-keys -t "=$1:$2" "$cl --resume $5" Enter'
+  print -r -- '  if [[ -n $5 ]]; then'
+  print -r -- '    [[ $5 != new ]] && cl="$cl --resume $5"'
+  print -r -- '    if (( START )); then $T send-keys -t "=$1:$2" "$cl" Enter'
+  print -r -- '    else $T send-keys -t "=$1:$2" "$cl"; WAITING+=("$1:$2  $3"); fi'
+  print -r -- '  fi'
   print -r -- '  print -r -- "  restored $1:$2 $3${5:+  (claude${6:+, ${6:t}})}"'
   print -r -- '}'
   print -r -- 'typeset -A NEW'
@@ -106,7 +116,14 @@ while IFS=$'\t' read -r s i name dir pid panes; do
   (( panes > 1 )) && warn+=("$s:$i has $panes panes; only the first is saved")
   printf '  %-10s %2s  %-16s %s\n' $s $i ${name[1,16]} "${CID:+claude ${CID[1,8]}…${CCFG:+ [${CCFG:t}]}}"
 done
-print -r -- 'print "done. tmux ls to see them; tm <name> to attach."' >> $out
+{
+  print -r -- 'if (( $#WAITING )); then'
+  print -r -- '  print "\nClaude typed in, not started ($#WAITING windows). Press Enter in a window to resume it:"'
+  print -r -- '  printf "  %s\n" $WAITING'
+  print -r -- '  print "Start them all instead: zsh ${(%):-%x} --start (on sessions that are not running yet)"'
+  print -r -- 'fi'
+  print -r -- 'print "done. tmux ls to see them; tm <name> to attach."'
+} >> $out
 
 cp -f $out $DIR/latest.zsh
 
@@ -117,5 +134,5 @@ old=($DIR/<->-<->-<->-<->.zsh(N.om[$(( KEEP + 1 )),-1]))
 print -r -- ""
 print -r -- "Saved $n windows ($c with Claude) → ${out/#$HOME/~}"
 (( $#old )) && print -r -- "Pruned ${#old} old snapshot(s); keeping the newest $KEEP."
-print -r -- "Restore after a reboot: zsh ${DIR/#$HOME/~}/latest.zsh"
+print -r -- "Restore after a reboot: zsh ${DIR/#$HOME/~}/latest.zsh   (Claude typed in, you press Enter; --start runs all)"
 for x in $warn; print -r -- "note: $x"
