@@ -5,7 +5,11 @@
 emulate -L zsh
 setopt extendedglob
 here=${0:A:h}
-source $here/../../DotFiles/zsh.d/70-components-brew.zsh
+# The user's shell has global aliases like this one, which expand even inside a
+# case pattern: the module must still parse (an unquoted --help) broke login shells).
+alias -g -- --help='--help 2>&1 | cat'
+source $here/../../DotFiles/zsh.d/70-components-brew.zsh || { echo "FAIL: module doesn't parse with a global --help alias"; exit 1; }
+unalias -- --help
 
 T=$(mktemp -d "${TMPDIR:-/tmp}/cbrew.XXXXXX")
 trap 'rm -rf $T' EXIT

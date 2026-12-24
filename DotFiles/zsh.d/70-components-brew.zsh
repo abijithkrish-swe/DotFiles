@@ -21,7 +21,8 @@ components_brew() {
   for a in "$@"; do
     case $a in
       --update) update=1 ;;
-      -h|--help) echo "usage: components_brew [--update]   (read-only: links to Homebrew, pins, newer versions)"; return 0 ;;
+      # '--help' quoted: the user's global alias for --help expands even in a case pattern
+      -h|'--help') echo "usage: components_brew [--update]   (read-only: links to Homebrew, pins, newer versions)"; return 0 ;;
       *) echo "usage: components_brew [--update]" >&2; return 2 ;;
     esac
   done
