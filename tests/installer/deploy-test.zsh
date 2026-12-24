@@ -82,5 +82,36 @@ check "q aborts with nothing written"               "[[ \$out == *'deploy aborte
 (( bad )) && print -r -- "--- deploy output (last 15 lines):" && print -r -- "${(F)${(f)out}[-15,-1]}"
 rm -rf $h
 
+# 4. Mission Control hooks: offered by agents only when Mission Control is
+# cloned, default no, refreshed when already there, removable. A fake `mc`
+# prints the hooks the way `mc observe --print-hooks` does.
+h=$(mkhome); mkdir -p $h/.claude $h/.config/claude-personal
+(cd $repo && HOME=$h sh install_copy.sh deploy --force >/dev/null 2>&1)
+print -r -- '{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"mine.sh"}]}]}}' >| $h/.claude/settings.json
+mcd=$h/Projects/mission-control; mkdir -p $mcd
+cat >| $mcd/mc <<EOF
+#!/bin/sh
+e='[{"hooks":[{"type":"command","command":"/n $mcd/apps/cli/src/main.ts observe --guild personal","timeout":2}]}]'
+printf '{"hooks":{"SessionStart":%s,"UserPromptSubmit":%s,"Notification":%s,"PermissionRequest":%s,"Stop":%s,"SessionEnd":%s}}\n' "\$e" "\$e" "\$e" "\$e" "\$e" "\$e"
+EOF
+chmod +x $mcd/mc
+mccount() { jq '[.hooks[]?[]?.hooks[]? | select(.command|test("main\\.ts observe"))] | length' $1 }
+print n >| $h/no; print y >| $h/yes
+out=$(cd $repo && HOME=$h MC_TTY=$h/no sh install_copy.sh agents 2>&1); rc=$?
+check "agents with Mission Control, answer no: exits 0"  "(( rc == 0 ))"
+check "  it asks, and adds nothing"                      "[[ \$out == *'Will this device run Mission Control?'* ]] && (( \$(mccount $h/.claude/settings.json) == 0 ))"
+out=$(cd $repo && HOME=$h MC_TTY=$h/yes sh install_copy.sh agents 2>&1); rc=$?
+check "answer yes: 6 hooks in each config"               "(( rc == 0 && \$(mccount $h/.claude/settings.json) == 6 && \$(mccount $h/.config/claude-personal/settings.json) == 6 ))"
+check "  the user's own Stop hook is kept"               "grep -q 'mine.sh' $h/.claude/settings.json"
+check "  so is the guard hook"                           "grep -q 'guard.sh' $h/.claude/settings.json"
+out=$(cd $repo && HOME=$h MC_TTY=$h/no sh install_copy.sh agents 2>&1); rc=$?
+check "already set up: refreshed without asking, still 6" "[[ \$out == *'refreshing paths'* && \$out != *'Will this device'* ]] && (( \$(mccount $h/.claude/settings.json) == 6 ))"
+out=$(cd $repo && HOME=$h sh install_copy.sh mission-control --remove 2>&1); rc=$?
+check "--remove: none left, own hook kept"               "(( rc == 0 && \$(mccount $h/.claude/settings.json) == 0 && \$(mccount $h/.config/claude-personal/settings.json) == 0 )) && grep -q 'mine.sh' $h/.claude/settings.json"
+rm -rf $mcd
+out=$(cd $repo && HOME=$h MC_TTY=$h/yes sh install_copy.sh agents 2>&1); rc=$?
+check "no Mission Control: no question"                  "(( rc == 0 )) && [[ \$out != *'Mission Control'* ]]"
+rm -rf $h
+
 print "\n$ok passed, $bad failed"
 (( bad == 0 ))

@@ -99,7 +99,17 @@ Verbs:
                                 (Notification: needs you, Stop: done)
                               CLAUDE.md: + @~/.config/agents/AGENTS.md
                            Merge only (your settings kept), backed up, re-runnable.
-                           deploy offers it.
+                           deploy offers it. If Mission Control is cloned, it
+                           also asks about its hooks (see below).
+
+  mission-control [--remove]
+                           Mission Control's six session hooks (its dashboard
+                           sees the Claude sessions you start yourself), in
+                           every Claude config dir. Asks first, default no;
+                           never on a work device. Uses Mission Control's own
+                           script (Scripts/mission-control-hooks.sh). Needs jq
+                           and Node 26.7+ (an approved component is found).
+                           --remove takes them out; everything else stays.
 
   help                     Show this message.
 
@@ -979,8 +989,133 @@ cmd_agents() {
       say "    AGENTS.md: copied from $AGENTS_HOME/AGENTS.md"
     fi
   fi
+  mc_hooks_offer "$bkroot_home"
   say "✅ done. Backups (if anything existed): $bkroot_home"
   say "   Restart Claude Code sessions, and ChatGPT for Codex, to pick up the changes."
+}
+
+# -----------------------------------------------------------------------------
+# Mission Control hooks (optional, personal devices only)
+# -----------------------------------------------------------------------------
+# Mission Control shows the Claude sessions you start yourself through six
+# hooks (SessionStart, UserPromptSubmit, Notification, PermissionRequest, Stop,
+# SessionEnd) that run `<node> <mc>/apps/cli/src/main.ts observe`. They only
+# talk to 127.0.0.1 and send no prompts, answers or file contents. The adding
+# is Mission Control's own script (Scripts/mission-control-hooks.sh, copied
+# from its repo); this part finds the folder and Node, asks, and backs up.
+MC_HOOK_RE='apps/cli/src/main\.ts observe|/mc observe'
+MC_TTY="${MC_TTY:-/dev/tty}"   # where the yes/no answer is read from (tests: a file)
+
+mc_find_dir() {   # prints the Mission Control folder, or nothing
+  for d in "${MC_DIR:-}" "$HOME/Projects/mission-control" "$HOME/Projects/Personal/AIMissionControl/mission-control"; do
+    if [ -n "$d" ] && [ -x "$d/mc" ]; then printf '%s\n' "$d"; return 0; fi
+  done
+  return 0
+}
+
+# Mission Control needs Node 26.7+. If MC_NODE isn't set and no such node is on
+# PATH, use the newest approved one from the components manifest.
+mc_find_node() {
+  if [ -n "${MC_NODE:-}" ]; then printf '%s\n' "$MC_NODE"; return 0; fi
+  manifest="${COMPONENTS_MANIFEST:-$HOME/.config/components/components.conf}"
+  [ -f "$manifest" ] || return 0
+  awk '$1 == "node" && $2 ~ /^[0-9]/ { print $2 }' "$manifest" | sort -t. -k1,1nr -k2,2nr -k3,3nr |
+  while IFS= read -r v; do
+    major=${v%%.*}; rest=${v#*.}; minor=${rest%%.*}
+    if [ "$major" -gt 26 ] || { [ "$major" -eq 26 ] && [ "$minor" -ge 7 ]; }; then
+      n="${COMPONENTS:-$HOME/Components}/Node/$v/bin/node"
+      if [ -x "$n" ]; then printf '%s\n' "$n"; break; fi
+    fi
+  done
+  return 0
+}
+
+mc_hooks_count() {   # SETTINGS-FILE → number of Mission Control hook commands in it
+  if [ -s "$1" ]; then
+    jq --arg re "$MC_HOOK_RE" '[.hooks[]?[]?.hooks[]? | select((.command // "") | test($re))] | length' "$1" 2>/dev/null || echo 0
+  else echo 0; fi
+}
+
+# Add (or refresh) the hooks in every Claude config dir. $1 = backup root.
+mc_hooks_apply() {
+  bk="$1"; mc_dir="$(mc_find_dir)"; node="$(mc_find_node)"
+  printf '%s\n' "$(claude_config_dirs)" | while IFS= read -r d; do
+    [ -n "$d" ] || continue
+    backup_path_into "$d/settings.json" "$bk/${d#"$HOME"/}/settings.json"
+    if MC_DIR="$mc_dir" CLAUDE_CONFIG_DIR="$d" ${node:+MC_NODE="$node"} \
+         sh "$REPO_DIR/Scripts/mission-control-hooks.sh"; then
+      say "    $d/settings.json: $(mc_hooks_count "$d/settings.json") Mission Control hooks"
+    else
+      say "    ⚠️  $d/settings.json: not changed (see the message above)"
+    fi
+  done
+  return 0
+}
+
+# Called by `agents`. Refreshes the hooks where they are already set up (the
+# answer was yes before; paths may have moved); otherwise asks, default no.
+mc_hooks_offer() {
+  bk="$1"; mc_dir="$(mc_find_dir)"
+  [ -n "$mc_dir" ] || return 0
+  if ! command -v jq >/dev/null 2>&1; then
+    say "   Mission Control found ($mc_dir), but jq is missing: hooks skipped"; return 0
+  fi
+  have=0
+  for d in $(claude_config_dirs); do
+    if [ "$(mc_hooks_count "$d/settings.json")" -gt 0 ]; then have=1; fi
+  done
+  say "   Mission Control ($mc_dir)"
+  if [ "$have" -eq 1 ]; then
+    say "    hooks already set up: refreshing paths"
+    mc_hooks_apply "$bk"; return 0
+  fi
+  if [ ! -t 0 ] && [ ! -r "$MC_TTY" ]; then
+    say "    hooks not set up; to add them: install_copy.sh mission-control"; return 0
+  fi
+  printf '%s' "    Will this device run Mission Control? Never on a work device. [y/N] "
+  ans=""; IFS= read -r ans < "$MC_TTY" || ans=""
+  case "$ans" in
+    y|Y|yes|YES) mc_hooks_apply "$bk" ;;
+    *) say "    skipped (later: install_copy.sh mission-control)" ;;
+  esac
+  return 0
+}
+
+# install_copy.sh mission-control [--remove]
+cmd_mission_control() {
+  bk="$BACKUP_ROOT/$TS/home"
+  command -v jq >/dev/null 2>&1 || die "mission-control needs jq"
+  case "${1:-}" in
+    --remove)
+      say "🧹 Removing Mission Control hooks (everything else stays)"
+      for d in $(claude_config_dirs); do
+        f="$d/settings.json"; n="$(mc_hooks_count "$f")"
+        if [ "$n" -eq 0 ]; then say "   $f: none"; continue; fi
+        backup_path_into "$f" "$bk/${d#"$HOME"/}/settings.json"
+        tmp="$(mktemp "$f.XXXXXX")"
+        jq --arg re "$MC_HOOK_RE" '
+          def ours: (.command // "") | test($re);
+          .hooks = ((.hooks // {})
+            | map_values(map(.hooks |= map(select(ours | not))) | map(select(.hooks | length > 0)))
+            | with_entries(select(.value | length > 0)))' "$f" > "$tmp"
+        cat "$tmp" > "$f"; rm -f "$tmp"
+        say "   $f: removed $n"
+      done
+      say "✅ done. Backups: $bk" ;;
+    "")
+      mc_dir="$(mc_find_dir)"
+      [ -n "$mc_dir" ] || die "Mission Control not found (set MC_DIR, or clone it to ~/Projects/mission-control and start it once)"
+      say "🛰️  Mission Control hooks ($mc_dir)"
+      printf '%s' "   Will this device run Mission Control? Never on a work device. [y/N] "
+      ans=""; IFS= read -r ans < "$MC_TTY" || ans=""
+      case "$ans" in
+        y|Y|yes|YES) mc_hooks_apply "$bk"; say "✅ done. Backups: $bk"
+                     say "   Check: with the hub running, start a new Claude session; it appears on the Sessions page." ;;
+        *) say "   nothing changed" ;;
+      esac ;;
+    *) die "mission-control takes no options except --remove" ;;
+  esac
+  return 0
 }
 
 # -----------------------------------------------------------------------------
@@ -1086,6 +1221,7 @@ case "$verb" in
   backup) cmd_backup "$@" ;;
   identity) cmd_identity "$@" ;;
   agents)   cmd_agents "$@" ;;
+  mission-control) cmd_mission_control "$@" ;;
   ''|help|-h|--help) usage ;;
   *) printf '%s\n' "Unknown verb: $verb" >&2; usage; exit 1 ;;
 esac
