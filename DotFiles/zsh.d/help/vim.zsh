@@ -56,6 +56,12 @@ Visual mode:
 Notes:
   • Operators + motions = power (e.g., daw = delete a word; ci\" = change inside quotes).
   • Most of these motions also work in Zsh vi-mode (enable with: bindkey -v).
+
+Neovim (a component: ~/Components/Neovim/<ver> links to Homebrew's build;
+keep `brew pin neovim`):
+  use_neovim [ver]  /  neovim_list  /  neovim_clear  (aliases neovim_use, neovim_off)
+  .toolsrc: NEOVIM=0.12      Agents: tools {"neovim": ""}, e.g. nvim --headless --clean
+  Stock Vim (/usr/bin/vim, macOS's own) needs no component.
 EOF
 }
 

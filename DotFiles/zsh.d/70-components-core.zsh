@@ -628,7 +628,7 @@ toolup() {
     [[ -z "$line" || "$line" =~ ^# ]] && continue
     key="${line%%=*}"; val="${line#*=}"
     case "$key" in
-      JDK|MAVEN|GRADLE|ANT|NODE|GO|PYTHON|PROTOBUF|REDIS|RUST|FLUTTER|CARGO_NDK|PNPM|AGENT_BROWSER|COCOAPODS)
+      JDK|MAVEN|GRADLE|ANT|NODE|GO|PYTHON|PROTOBUF|REDIS|RUST|FLUTTER|CARGO_NDK|PNPM|AGENT_BROWSER|COCOAPODS|NEOVIM)
         [[ -n "$val" ]] || continue
         fn="use_${(L)key}"
         "$fn" "$val" || failed+=("$key=$val")
