@@ -47,11 +47,16 @@ out=$DIR/$stamp.zsh
 DEFAULT_CFG=$HOME/.claude
 
 # $1 = claude pid → its config dir. Asks the process itself (its
-# CLAUDE_CONFIG_DIR, readable for your own processes via `ps -E`); if that
-# fails, looks for the pid's session file in ~/.claude and ~/.config/claude*.
+# CLAUDE_CONFIG_DIR, readable for your own processes: /proc/<pid>/environ on
+# Linux, `ps -E` on macOS); if that fails, looks for the pid's session file in
+# ~/.claude and ~/.config/claude*.
 claude_config() {
   local d
-  d=$(ps -E -o command= -p $1 2>/dev/null | tr ' ' '\n' | sed -n 's/^CLAUDE_CONFIG_DIR=//p' | head -1)
+  if [[ -r /proc/$1/environ ]]; then
+    d=$(tr '\0' '\n' < /proc/$1/environ | sed -n 's/^CLAUDE_CONFIG_DIR=//p' | head -1)
+  else
+    d=$(ps -E -o command= -p $1 2>/dev/null | tr ' ' '\n' | sed -n 's/^CLAUDE_CONFIG_DIR=//p' | head -1)
+  fi
   [[ -n $d ]] && { print -r -- ${d%/}; return }
   for d in $DEFAULT_CFG ${XDG_CONFIG_HOME:-$HOME/.config}/claude*(N/); do
     [[ -r $d/sessions/$1.json ]] && { print -r -- $d; return }
