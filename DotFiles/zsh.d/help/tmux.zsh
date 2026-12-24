@@ -48,7 +48,9 @@ Tools (~/.config/tmux/bin, on PATH):
   tmux-snapshot list    # List saved snapshots
   zsh ~/.local/state/tmux-snapshots/latest.zsh
                         # Restore: recreates missing sessions only, types
-                        #   `claude --resume <id>` where Claude was running.
+                        #   `claude --resume <id>` where Claude was running,
+                        #   without Enter: press Enter in a window to resume it.
+                        #   Add --start to start every Claude at once.
 EOF
 }
 _devhelp_register "tmux" _devhelp_tmux
