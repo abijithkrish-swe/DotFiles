@@ -83,20 +83,40 @@ check "q aborts with nothing written"               "[[ \$out == *'deploy aborte
 rm -rf $h
 
 # 4. Mission Control hooks: offered by agents only when Mission Control is
-# cloned, default no, refreshed when already there, removable. A fake `mc`
-# prints the hooks the way `mc observe --print-hooks` does.
+# cloned, default no, refreshed when already there, removable, and "not ready
+# yet" reported. A fake scripts/claude-hooks.sh behaves like Mission Control's
+# (install | remove | status; exit 3 while the file NOTREADY exists).
 h=$(mkhome); mkdir -p $h/.claude $h/.config/claude-personal
 (cd $repo && HOME=$h sh install_copy.sh deploy --force >/dev/null 2>&1)
 print -r -- '{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"mine.sh"}]}]}}' >| $h/.claude/settings.json
-mcd=$h/Projects/mission-control; mkdir -p $mcd
-cat >| $mcd/mc <<EOF
+mcd=$h/Projects/mission-control; mkdir -p $mcd/scripts
+cat >| $mcd/scripts/claude-hooks.sh <<'EOF'
 #!/bin/sh
-e='[{"hooks":[{"type":"command","command":"/n $mcd/apps/cli/src/main.ts observe --guild personal","timeout":2}]}]'
-printf '{"hooks":{"SessionStart":%s,"UserPromptSubmit":%s,"Notification":%s,"PermissionRequest":%s,"Stop":%s,"SessionEnd":%s}}\n' "\$e" "\$e" "\$e" "\$e" "\$e" "\$e"
+set -eu
+root=$(cd "$(dirname "$0")/.." && pwd)
+s="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json"
+[ -s "$s" ] || echo '{}' > "$s"
+re='apps/cli/src/main\.ts observe'
+strip='.hooks = ((.hooks // {}) | map_values(map(.hooks |= map(select((.command // "") | test($re) | not))) | map(select(.hooks | length > 0))) | with_entries(select(.value | length > 0)))'
+case "$1" in
+  install)
+    [ ! -e "$root/NOTREADY" ] || { echo "Mission Control hooks not added: no hub is set up" >&2; exit 3; }
+    e="{\"hooks\":[{\"type\":\"command\",\"command\":\"${MC_NODE:-node} $root/apps/cli/src/main.ts observe --guild personal\",\"timeout\":2}]}"
+    jq --arg re "$re" --argjson e "$e" "$strip | reduce (\"SessionStart\",\"UserPromptSubmit\",\"Notification\",\"PermissionRequest\",\"Stop\",\"SessionEnd\") as \$k (.; .hooks[\$k] += [\$e])" "$s" > "$s.t" && cat "$s.t" > "$s" && rm "$s.t"
+    echo "Mission Control hooks: 6 added to $s" ;;
+  remove)
+    jq --arg re "$re" "$strip" "$s" > "$s.t" && cat "$s.t" > "$s" && rm "$s.t"
+    echo "Mission Control hooks: removed from $s" ;;
+  status) echo "Mission Control hooks: ? in $s" ;;
+esac
 EOF
-chmod +x $mcd/mc
 mccount() { jq '[.hooks[]?[]?.hooks[]? | select(.command|test("main\\.ts observe"))] | length' $1 }
 print n >| $h/no; print y >| $h/yes
+touch $mcd/NOTREADY
+out=$(cd $repo && HOME=$h MC_TTY=$h/yes sh install_copy.sh agents 2>&1); rc=$?
+check "not ready yet (exit 3): agents still exits 0"     "(( rc == 0 ))"
+check "  says why and what to run later, adds nothing"   "[[ \$out == *'no hub is set up'* && \$out == *'install_copy.sh mission-control'* ]] && (( \$(mccount $h/.claude/settings.json) == 0 ))"
+rm $mcd/NOTREADY
 out=$(cd $repo && HOME=$h MC_TTY=$h/no sh install_copy.sh agents 2>&1); rc=$?
 check "agents with Mission Control, answer no: exits 0"  "(( rc == 0 ))"
 check "  it asks, and adds nothing"                      "[[ \$out == *'Will this device run Mission Control?'* ]] && (( \$(mccount $h/.claude/settings.json) == 0 ))"
@@ -108,7 +128,11 @@ out=$(cd $repo && HOME=$h MC_TTY=$h/no sh install_copy.sh agents 2>&1); rc=$?
 check "already set up: refreshed without asking, still 6" "[[ \$out == *'refreshing paths'* && \$out != *'Will this device'* ]] && (( \$(mccount $h/.claude/settings.json) == 6 ))"
 out=$(cd $repo && HOME=$h sh install_copy.sh mission-control --remove 2>&1); rc=$?
 check "--remove: none left, own hook kept"               "(( rc == 0 && \$(mccount $h/.claude/settings.json) == 0 && \$(mccount $h/.config/claude-personal/settings.json) == 0 )) && grep -q 'mine.sh' $h/.claude/settings.json"
+out=$(cd $repo && HOME=$h MC_TTY=$h/yes sh install_copy.sh mission-control 2>&1)
+check "the Node given to it is an approved one (MC_NODE)" "grep -q 'Components/Node/26' $h/.claude/settings.json || ! ls $h/Components/Node/26* >/dev/null 2>&1"
 rm -rf $mcd
+out=$(cd $repo && HOME=$h sh install_copy.sh mission-control --remove 2>&1); rc=$?
+check "--remove after the clone is gone still works"     "(( rc == 0 && \$(mccount $h/.claude/settings.json) == 0 ))"
 out=$(cd $repo && HOME=$h MC_TTY=$h/yes sh install_copy.sh agents 2>&1); rc=$?
 check "no Mission Control: no question"                  "(( rc == 0 )) && [[ \$out != *'Mission Control'* ]]"
 rm -rf $h
