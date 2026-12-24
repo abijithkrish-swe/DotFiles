@@ -334,12 +334,18 @@ launchd keeps running and `install.sh` restarts. It's opt-in: plain
 
 **Switch-over** (the user runs these; agents don't, all blocklisted):
 1. `./install.sh --http`, then `curl -s 127.0.0.1:7341/health`.
-2. `./install.sh --print-config --http` prints, with this machine's paths:
+2. `./install.sh --print-config --http` lists the apps and which already use
+   the shared server; `./install.sh --print-config --http <app>…` (apps:
+   `claude-code codex claude-app cursor antigravity`, or `all`) prints, with
+   this machine's paths:
    - the `claude mcp add-json …` lines for both Claude Code configs (or use
      `./install.sh --http --register`);
    - the `codex mcp add … --bridge` line plus the approval and
      `tool_timeout_sec` lines to add again;
-   - the bridge JSON for the Claude app and for Cursor.
+   - the bridge JSON for the Claude app, Cursor and Antigravity (the app reads
+     `~/.gemini/config/mcp_config.json`; it has no MCP screen, so ask its
+     agent to call `list_components` to check). Antigravity has no guard
+     hook: its own terminal commands aren't checked, as with Cursor's Shell.
 3. Restart or reconnect each app (`/mcp` in Claude Code).
 
 **Rollback:** `./install.sh --http-uninstall` (bootout, removes the plist,
