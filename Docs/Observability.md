@@ -53,6 +53,13 @@ agents ──OTLP, no login──▶ collector 127.0.0.1:4317/4318 ──OTLP/HT
   `cursor`, `antigravity`, `toolshelf`, `other`), routed by `service.name`, so
   one agent's data can be moved on its own (home lab). Metrics: one stream per
   metric name (`claude_code_cost_usage`, …).
+- **Device:** the collector adds `device` to every record (the short host name,
+  or `OBS_DEVICE`), so several machines can feed one OpenObserve. An app that
+  sets `device` itself keeps its value. Telling agents apart needs no token
+  per agent: `service.name` and the streams already do.
+- **Others (a teammate, no dotfiles):** each app sends straight to OpenObserve
+  with a service-account token in its own OTLP headers (`stream-name` picks
+  the stream). A zip with a README for their agent follows the dashboards.
 - **How OTLP lands** (tested with 1.3.0): attributes and resource attributes
   become columns with dots as underscores (`agent.config` → `agent_config`,
   `session.id` → `session_id`); traces prefix resource attributes with

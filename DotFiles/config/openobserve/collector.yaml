@@ -21,6 +21,14 @@ receivers:
       grpc: { endpoint: "127.0.0.1:${env:OBS_OTLP_GRPC_PORT:-4317}" }
       http: { endpoint: "127.0.0.1:${env:OBS_OTLP_HTTP_PORT:-4318}" }
 
+processors:
+  # Which machine sent it, once several feed one OpenObserve (home lab):
+  # `device` on every record, from OBS_DEVICE (run.sh: this Mac's short host
+  # name unless set). An app that sets device itself keeps its value.
+  resource/device:
+    attributes:
+      - { key: device, value: "${env:OBS_DEVICE}", action: insert }
+
 connectors:
   # One table serves logs and traces (a routing connector is per signal type,
   # so there are two with the same rules).
@@ -64,18 +72,18 @@ service:
     logs: { level: warn }
     metrics: { level: none }
   pipelines:
-    logs/in:           { receivers: [otlp], exporters: [routing/logs] }
+    logs/in:           { receivers: [otlp], processors: [resource/device], exporters: [routing/logs] }
     logs/claude:       { receivers: [routing/logs], exporters: [otlp_http/claude] }
     logs/codex:        { receivers: [routing/logs], exporters: [otlp_http/codex] }
     logs/cursor:       { receivers: [routing/logs], exporters: [otlp_http/cursor] }
     logs/antigravity:  { receivers: [routing/logs], exporters: [otlp_http/antigravity] }
     logs/toolshelf:    { receivers: [routing/logs], exporters: [otlp_http/toolshelf] }
     logs/other:        { receivers: [routing/logs], exporters: [otlp_http/other] }
-    traces/in:          { receivers: [otlp], exporters: [routing/traces] }
+    traces/in:          { receivers: [otlp], processors: [resource/device], exporters: [routing/traces] }
     traces/claude:      { receivers: [routing/traces], exporters: [otlp_http/claude] }
     traces/codex:       { receivers: [routing/traces], exporters: [otlp_http/codex] }
     traces/cursor:      { receivers: [routing/traces], exporters: [otlp_http/cursor] }
     traces/antigravity: { receivers: [routing/traces], exporters: [otlp_http/antigravity] }
     traces/toolshelf:   { receivers: [routing/traces], exporters: [otlp_http/toolshelf] }
     traces/other:       { receivers: [routing/traces], exporters: [otlp_http/other] }
-    metrics:           { receivers: [otlp], exporters: [otlp_http/metrics] }
+    metrics:           { receivers: [otlp], processors: [resource/device], exporters: [otlp_http/metrics] }

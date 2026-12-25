@@ -29,6 +29,11 @@ case "${1:-}" in
       exit 78
     fi
     OO_AUTH=$(cat "$auth"); export OO_AUTH
+    # The `device` stamp (collector.yaml). Set OBS_DEVICE in the env to choose a name.
+    if [ -z "${OBS_DEVICE:-}" ]; then
+      OBS_DEVICE=$(scutil --get LocalHostName 2>/dev/null || hostname -s 2>/dev/null || echo unknown)
+    fi
+    export OBS_DEVICE
     bin="$2"
     set -- --config "$CFG/collector.yaml"
     [ -f "$STATE/signoz-copy" ] && set -- "$@" --config "$CFG/collector-signoz-copy.yaml"

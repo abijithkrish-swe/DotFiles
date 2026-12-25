@@ -64,7 +64,14 @@ NS=$(( $(date +%s) * 1000000000 ))
 for svc in claude-code codex_cli_rs cursor antigravity-cli toolshelf mystery; do
   $C -o /dev/null -X POST http://127.0.0.1:$OBS_OTLP_HTTP_PORT/v1/logs -H 'Content-Type: application/json' -d "{\"resourceLogs\":[{\"resource\":{\"attributes\":[{\"key\":\"service.name\",\"value\":{\"stringValue\":\"$svc\"}}]},\"scopeLogs\":[{\"logRecords\":[{\"timeUnixNano\":\"$NS\",\"body\":{\"stringValue\":\"hello $svc\"}}]}]}]}"
 done
+$C -o /dev/null -X POST http://127.0.0.1:$OBS_OTLP_HTTP_PORT/v1/logs -H 'Content-Type: application/json' -d "{\"resourceLogs\":[{\"resource\":{\"attributes\":[{\"key\":\"service.name\",\"value\":{\"stringValue\":\"cursor\"}},{\"key\":\"device\",\"value\":{\"stringValue\":\"own-name\"}}]},\"scopeLogs\":[{\"logRecords\":[{\"timeUnixNano\":\"$NS\",\"body\":{\"stringValue\":\"named\"}}]}]}]}"
 sleep 6
+devs=$($C -X POST "$(_oo_url)/api/default/_search?type=logs" -H "Authorization: $OO_ADMIN_AUTH" -H 'Content-Type: application/json' \
+  -d "{\"query\":{\"sql\":\"SELECT body, device FROM \\\"cursor\\\"\",\"start_time\":$(( NS/1000 - 60000000 )),\"end_time\":$(( NS/1000 + 60000000 )),\"from\":0,\"size\":10}}" \
+  | jq -r '[.hits[] | "\(.body)=\(.device)"] | sort | join(" ")')
+print "   devices: $devs"
+ok "device stamped from the host name" '[[ $devs == *"hello cursor=$(scutil --get LocalHostName 2>/dev/null || hostname -s)"* ]]'
+ok "an app's own device is kept"       '[[ $devs == *"named=own-name"* ]]'
 streams=$($C "$(_oo_url)/api/default/streams?type=logs" -H "Authorization: $OO_ADMIN_AUTH" | jq -r '[.list[].name] | sort | join(" ")')
 print "   streams: $streams"
 for s in claude codex cursor antigravity toolshelf other; do ok "stream $s" '[[ " $streams " == *" $s "* ]]'; done

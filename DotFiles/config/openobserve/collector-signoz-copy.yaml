@@ -10,6 +10,6 @@ exporters:
     sending_queue: { enabled: true, batch: { flush_timeout: 2s } }
 service:
   pipelines:
-    logs/in:   { receivers: [otlp], exporters: [routing/logs, otlp_grpc/signoz] }
-    traces/in: { receivers: [otlp], exporters: [routing/traces, otlp_grpc/signoz] }
-    metrics:   { receivers: [otlp], exporters: [otlp_http/metrics, otlp_grpc/signoz] }
+    logs/in:   { receivers: [otlp], processors: [resource/device], exporters: [routing/logs, otlp_grpc/signoz] }
+    traces/in: { receivers: [otlp], processors: [resource/device], exporters: [routing/traces, otlp_grpc/signoz] }
+    metrics:   { receivers: [otlp], processors: [resource/device], exporters: [otlp_http/metrics, otlp_grpc/signoz] }
