@@ -28,7 +28,20 @@ agents ──OTLP, no login──▶ collector 127.0.0.1:4317/4318 ──OTLP/HT
   binary is ad-hoc signed, not notarized.
 - **Settings:** `DotFiles/config/openobserve/openobserve.env`: `127.0.0.1` only;
   telemetry, usage reports and `/metrics` off; 730-day retention; records up to
-  2 years old accepted (for the SigNoz history); memtables capped at 256 MB.
+  2 years old accepted (for the SigNoz history).
+- **Memory:** by default OpenObserve budgets 80% of RAM (19.2 GB of 24) for its
+  caches; the startup log prints the table. `ZO_MEMORY_BUDGET_PERCENT=6`
+  makes it 1.44 GB here, with incoming data (memtable) at ~175 MB. Measured
+  2026-12-25 just after setup: OpenObserve 250 MB, collector 167 MB (vs
+  SigNoz's ~2.5 GB in the VM). `ZO_MEM_TABLE_MAX_SIZE` is deprecated in 1.3.
+- **Nothing goes out:** 1.3.0 downloads on its own GeoIP databases
+  (geoip.zinclabs.dev), redaction patterns and an LLM price list
+  (raw.githubusercontent.com). Found by running it in toolshelf's sandbox,
+  where the network is blocked and each attempt logs a warning. All are off in
+  the settings (the patterns have no switch; their URL points at a closed local
+  port), plus synthetics, headless Chrome, public dashboards, the built-in MCP
+  server. Re-check after an upgrade: a minute in the sandbox with no
+  `WARN`/`ERROR` lines.
 - **Login:** OpenObserve refuses unauthenticated data (401), even on localhost.
   The open-source edition has service accounts: `oo_setup` creates
   `collector@obs.local` and stores `Basic base64(user:token)` in
