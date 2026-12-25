@@ -31,6 +31,9 @@ cat > $T/metrics.ndjson <<EOF
 {"t":"$NS","m":"claude_code.token.usage","v":1523,"u":"tokens","l":"{\"__name__\":\"claude_code.token.usage\",\"__temporality__\":\"Delta\",\"agent.config\":\"claude\",\"type\":\"input\",\"model\":\"claude-opus-5-5\",\"service.name\":\"claude-code\"}"}
 {"t":"$NS","m":"claude_code.active_time.total","v":42.5,"u":"s","l":"{\"__name__\":\"claude_code.active_time.total\",\"__temporality__\":\"Delta\",\"agent.config\":\"myclaude\",\"type\":\"cli\",\"service.name\":\"claude-code\"}"}
 {"t":"$NS","m":"claude_code.lines_of_code.count","v":17,"u":"","l":"{\"__name__\":\"claude_code.lines_of_code.count\",\"__temporality__\":\"Delta\",\"agent.config\":\"claude\",\"type\":\"added\",\"service.name\":\"claude-code\"}"}
+{"t":"$NS","m":"exec_server_connections_active","v":3,"u":"","ty":"Gauge","mono":false,"tp":"Unspecified","l":"{\"__name__\":\"exec_server_connections_active\",\"service.name\":\"codex-exec-server\"}"}
+{"t":"$NS","m":"codex.app_server.codex_home.size_bytes.bucket","v":2,"u":"By","ty":"Histogram","mono":true,"tp":"Delta","l":"{\"__name__\":\"codex.app_server.codex_home.size_bytes.bucket\",\"__temporality__\":\"Delta\",\"le\":\"1048576\",\"service.name\":\"codex-app-server\"}"}
+{"t":"$NS","m":"codex.thread.started","v":5,"u":"","ty":"Sum","mono":true,"tp":"Cumulative","l":"{\"__name__\":\"codex.thread.started\",\"service.name\":\"codex-app-server\"}"}
 EOF
 DAY=$(( ($(date +%s) - 30 * 86400) / 86400 * 86400 * 1000000 ))
 cat > $T/rollups.ndjson <<EOF
@@ -89,8 +92,42 @@ ok "active time metric (seconds)"       '[[ $(q metrics "SELECT value, type, age
 r=$(q metrics 'SELECT value, type FROM "claude_code_lines_of_code_count"')
 print "   lines: $r"
 ok "lines of code metric (no unit)"     '[[ $(jq -r ".[0].value" <<< $r) == 17* ]]'
+r=$(q metrics 'SELECT * FROM "exec_server_connections_active"')
+print "   gauge: $r"
+ok "gauge stays a gauge (no temporality)" '[[ $(jq -r ".[0].value" <<< $r) == 3* && $(jq -r ".[0] | has(\"aggregation_temporality\")" <<< $r) == false ]]'
+r=$(q metrics 'SELECT value, le FROM "codex_app_server_codex_home_size_bytes_bucket"')
+print "   histogram bucket: $r"
+ok "histogram bucket with its le label"  '[[ $(jq -r ".[0].value" <<< $r) == 2* && $(jq -r ".[0].le" <<< $r) == 1048576 ]]'
+r=$(q metrics 'SELECT value, aggregation_temporality FROM "codex_thread_started"')
+ok "cumulative counter stays cumulative" '[[ $(jq -r ".[0].aggregation_temporality" <<< $r) == *CUMULATIVE* ]] || { print "   $r"; false }'
 r=$(q logs 'SELECT rollup, day_ist, cost_usd FROM "rollup_daily"')
 ok "rollup row"                         '[[ $(jq -r ".[0].day_ist" <<< $r) == 2026-11-25 && $(jq -r ".[0].cost_usd" <<< $r) == 0.633 ]]'
+
+print "== oo_lab_export (a fake docker answers from the fixtures)"
+# Personal = rows the SQL keeps with "AND NOT (work)", work = with "AND work";
+# the fake checks the filled SQL for that and answers with the matching rows.
+_obs_docker_ok() { true }; _obs_running() { true }
+docker() {
+  local sql; sql=$(cat)
+  [[ $sql == *'{'(where|series|points|skip|before_ns)'}'* ]] && { print -u2 "unfilled placeholder"; return 1; }
+  local f
+  case $sql in *distributed_logs_v2*) f=logs ;; *signoz_index_v3*) f=traces ;; *samples_v4*) f=metrics ;; esac
+  if [[ $sql == *"NOT ("* ]]; then
+    grep -v '"agent.config\\*":\\*"claude\\*"' $T/$f.ndjson | grep -v '"agent.config":"claude"' || true
+  else
+    grep -e '"agent.config":"claude"' -e '\\"agent.config\\":\\"claude\\"' $T/$f.ndjson || true
+  fi
+}
+oo_lab_export $T/lab > $T/lab.out 2>&1; rc=$?
+sed 's/^/   /' $T/lab.out
+ok "oo_lab_export succeeded"            '[[ $rc == 0 ]]'
+ok "two archives that read back"        'tar -tzf $T/lab/personal.tar.gz | grep -q "personal/batches/logs-codex" && tar -tzf $T/lab/work-claude.tar.gz | grep -q "work-claude/batches/logs-claude"'
+ok "work part: only agent.config=claude" '! cat $T/lab/work-claude/batches/*.json | grep -q "myclaude\|codex\|cursor"'
+ok "personal part: no work Claude"      '! cat $T/lab/personal/batches/*.json | grep -q "\"stringValue\":\"claude\"}"'
+ok "counts add up to the fixtures"      '[[ $(( $(grep -h "^logs=" $T/lab/*/EXPORT_INFO | cut -d= -f2 | paste -sd+ - | bc) )) == 4 ]]'
+ok "the rm command for raw folders"     'grep -q "rm -rf .*lab/personal .*lab/work-claude" $T/lab.out'
+ok "no AppleDouble files in archives"   '! tar -tzf $T/lab/personal.tar.gz | grep -q "/\._"'
+ok "a second run refuses the same dir"  '! oo_lab_export $T/lab >/dev/null 2>&1'
 
 kill $PID 2>/dev/null; wait 2>/dev/null
 print "\n$pass passed, $fail failed"

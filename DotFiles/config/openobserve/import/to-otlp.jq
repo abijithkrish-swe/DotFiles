@@ -59,21 +59,22 @@ elif $kind == "traces" then
   } | tojson)
 
 elif $kind == "metrics" then
+  # .ty: Sum (default, as Claude's rows have no kind), Gauge or Histogram
+  # (SigNoz keeps a histogram as per-bucket series, sent as counters);
+  # .tp: Delta (default) or Cumulative; .mono: monotonic (default true).
   (.l | fromjson) as $l
   | ($l | with_entries(select(.key | startswith("__") | not))) as $labels
+  | {timeUnixNano: .t, startTimeUnixNano: .t, asDouble: .v,
+     attributes: ($labels | del(.["service.name"]) | sv)} as $point
   | "-\t" + ({
     resource: {attributes: ({"service.name": ($labels["service.name"] // "claude-code")}
                             + (if $labels.device then {} else {device: $device} end) | sv)},
     scopeMetrics: [{
       scope: ({name: $l["__scope.name__"], version: $l["__scope.version__"]} | compact),
-      metrics: [{
-        name: .m,
-        unit: (.u // ""),
-        sum: {aggregationTemporality: 1, isMonotonic: true, dataPoints: [{
-          timeUnixNano: .t, startTimeUnixNano: .t, asDouble: .v,
-          attributes: ($labels | del(.["service.name"]) | sv)
-        }]}
-      }]
+      metrics: [{name: .m, unit: (.u // "")} + (
+        if .ty == "Gauge" then {gauge: {dataPoints: [$point | del(.startTimeUnixNano)]}}
+        else {sum: {aggregationTemporality: (if .tp == "Cumulative" then 2 else 1 end),
+                    isMonotonic: (.mono // true), dataPoints: [$point]}} end)]
     }]
   } | tojson)
 

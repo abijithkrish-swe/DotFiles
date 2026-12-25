@@ -97,8 +97,23 @@ agents ──OTLP, no login──▶ collector 127.0.0.1:4317/4318 ──OTLP/HT
     `rollup` = usage, tools or toolshelf)
 
   Codex's internal histogram metrics are skipped too. They and the Codex
-  spans go to the home lab later, straight from SigNoz's backup. Prompt and
+  spans go to the home lab with `oo_lab_export` (below). Prompt and
   response text was never stored: SigNoz holds only `<REDACTED>`.
+- **Home-lab copy (`oo_lab_export`):** everything SigNoz has up to now, in two
+  parts that `oo_import` reads on the lab: `personal/` (myclaude, Codex with
+  its app-server spans and all its metrics, Cursor, Antigravity, toolshelf
+  runs from both configs, anything else) and `work-claude/` (Claude Code
+  under `agent.config=claude`, to import or leave out there). Each becomes a
+  `.tar.gz` (tar, not zip: every Linux box has it), read back once to check
+  it. The raw folders stay until you delete them; the command is printed.
+  Measured 2026-12-26: personal 161k logs, 2.98M spans, 5.16M metric points;
+  work 364k logs, 136k spans, 68k points. SigNoz keeps it in ~0.6 GB, the
+  OTLP/JSON files are ~10 GB, the archives ~1 GB. Metrics keep their kind:
+  gauges stay gauges, counters keep delta or cumulative, histograms arrive
+  as SigNoz stores them (one `…bucket` series per `le`, plus `…count`,
+  `…sum`). SigNoz's own `signoz_*` span metrics are left out (the lab can
+  compute them again from the spans). Data after the export stays in the
+  Mac's OpenObserve until the lab receives it live.
 - **Project names:** Claude Code names a project only from the folder's git
   remote, so work in folders without one (learning folders, iCloud, scratch)
   showed as "(no repo)". Its telemetry has no folder, only `session.id`.

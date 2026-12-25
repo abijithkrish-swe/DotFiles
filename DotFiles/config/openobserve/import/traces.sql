@@ -1,5 +1,7 @@
--- SigNoz → OpenObserve history: spans before the cutoff from the services
--- the dashboards use. Codex's app server (2.9M internal spans) stays in SigNoz.
+-- SigNoz → OpenObserve: spans before {before_ns}. {where} (AND …):
+--   oo_signoz_export (history): only the services the dashboards use; Codex's
+--     app server (2.9M internal spans) stays out of the Mac's OpenObserve
+--   oo_lab_export: the personal or the work-Claude part
 SELECT
   toString(toUnixTimestamp64Nano(timestamp)) AS t,
   toString(toUnixTimestamp64Nano(timestamp) + duration_nano) AS e,
@@ -20,5 +22,4 @@ SELECT
   scope.name AS scn,
   scope.version AS scv
 FROM signoz_traces.distributed_signoz_index_v3
-WHERE timestamp < fromUnixTimestamp64Nano({before_ns})
-  AND serviceName IN ('claude-code', 'toolshelf', 'antigravity-cli')
+WHERE timestamp < fromUnixTimestamp64Nano({before_ns}) {where}

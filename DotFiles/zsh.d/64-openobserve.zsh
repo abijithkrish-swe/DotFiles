@@ -329,6 +329,33 @@ _oo_first_us() {
   done | sort -n | head -1
 }
 
+_oo_device() { print -r -- ${OBS_DEVICE:-$(scutil --get LocalHostName 2>/dev/null || hostname -s)}; }
+
+# One export pass: logs.sql, traces.sql, metrics.sql with their placeholders
+# filled → clickhouse-client → to-otlp.jq → dir/batches/. Appends counts to
+# dir/EXPORT_INFO; fails if a query fails (ClickHouse's error is printed).
+_oo_export_part() {  # dir before_ns device only logs_where traces_where series points skip
+  emulate -L zsh
+  setopt pipefail
+  local dir=$1 before_ns=$2 dev=$3 only=$4 kind n sql w q=$OO_CFG/import
+  local -A wrap=(logs resourceLogs traces resourceSpans metrics resourceMetrics)
+  mkdir -p $dir/batches || return 1
+  for kind in logs traces metrics; do
+    [[ ,$only, == *,$kind,* ]] || continue
+    printf '  %-8s' $kind
+    case $kind in logs) w=$5 ;; traces) w=$6 ;; *) w= ;; esac
+    sql=$(<$q/$kind.sql)
+    sql=${sql//'{before_ns}'/$before_ns}; sql=${sql//'{where}'/$w}
+    sql=${sql//'{series}'/$7}; sql=${sql//'{points}'/$8}; sql=${sql//'{skip}'/$9}
+    n=$(print -r -- "$sql" \
+        | docker exec -i $OBS_CH clickhouse-client --multiquery --format JSONEachRow --output_format_json_quote_64bit_integers 0 \
+        | jq -c -r --arg kind $kind --arg device "$dev" -f $q/to-otlp.jq \
+        | _oo_batch $kind $wrap[$kind] $dir/batches) || { print -u2 "\noo: the $kind export failed"; return 1; }
+    print "$n records"
+    print "$kind=$n" >> $dir/EXPORT_INFO
+  done
+}
+
 # oo_signoz_export [--only logs,traces,metrics,rollups] [--skip-metric NAME]... [dir]
 # The cutoff (OpenObserve's first record at the first export) is saved in
 # $OO_STATE/import-cutoff-us and reused: after an import, the first record is
@@ -357,20 +384,13 @@ oo_signoz_export() {
   [[ $before_us == <-> ]] || { print -u2 "oo: OpenObserve has no data yet to set the cutoff (or set OO_IMPORT_BEFORE_US)"; return 1; }
   [[ -s $cut ]] || { mkdir -p $OO_STATE && print $before_us > $cut; }
   before_ns=$(( before_us * 1000 ))
-  dev=${OBS_DEVICE:-$(scutil --get LocalHostName 2>/dev/null || hostname -s)}
+  dev=$(_oo_device)
   mkdir -p $dir/batches || return 1
   print "oo: exporting SigNoz history before $(date -r $(( before_us / 1000000 )) '+%Y-%m-%d %H:%M:%S') into $dir"
-  local -A wrap=(logs resourceLogs traces resourceSpans metrics resourceMetrics)
-  for kind in logs traces metrics; do
-    [[ ,$only, == *,$kind,* ]] || continue
-    printf '  %-8s' $kind
-    n=$(sed -e "s/{before_ns}/$before_ns/g" -e "s/{skip}/${skip:+AND s.metric_name NOT IN ($skip)}/" $q/$kind.sql \
-        | docker exec -i $OBS_CH clickhouse-client --multiquery --format JSONEachRow --output_format_json_quote_64bit_integers 0 \
-        | jq -c -r --arg kind $kind --arg device "$dev" -f $q/to-otlp.jq \
-        | _oo_batch $kind $wrap[$kind] $dir/batches)
-    print "$n records"
-    print "$kind=$n" >> $dir/EXPORT_INFO
-  done
+  _oo_export_part $dir $before_ns "$dev" $only "" \
+    "AND serviceName IN ('claude-code', 'toolshelf', 'antigravity-cli')" \
+    "metric_name LIKE 'claude_code.%'" "s.metric_name LIKE 'claude_code.%'" \
+    "${skip:+AND s.metric_name NOT IN ($skip)}" || return 1
   if [[ ,$only, != *,rollups,* ]]; then
     print "before_us=$before_us\ndevice=$dev" >> $dir/EXPORT_INFO
     print "oo: $(command ls $dir/batches | wc -l | tr -d ' ') batch files, $(du -sh $dir | cut -f1). Next: oo_import $dir"
@@ -424,6 +444,50 @@ oo_import() {
   done
   print "oo: sent $sent batches, $failed failed. Left: $(command ls $dir/batches | wc -l | tr -d ' ')"
   (( failed == 0 ))
+}
+
+# --- Everything for the home lab ------------------------------------------------------
+# oo_lab_export [dir]   all of SigNoz up to now, every agent, in two parts that
+#                       oo_import reads (each has batches/):
+#   personal/     myclaude, Codex (app-server spans and metrics too), Cursor,
+#                 Antigravity, toolshelf (both configs' runs), anything else
+#   work-claude/  Claude Code under agent.config=claude: import it or not there
+# then personal.tar.gz and work-claude.tar.gz next to them. SigNoz's own
+# signoz_* metrics (computed from spans) are left out. Raw folders stay until
+# you delete them (the command is printed). OO_LAB_BEFORE_US sets the end (µs).
+# On the lab: tar -xzf personal.tar.gz && oo_import personal
+oo_lab_export() {
+  emulate -L zsh
+  local dir=${1:-$OO_IMPORT_ROOT/lab-$(date +%Y%m%d-%H%M%S)} end_us dev part f
+  [[ $1 == -* ]] && { print -u2 "usage: oo_lab_export [dir]"; return 2; }
+  [[ -f $OO_CFG/import/to-otlp.jq ]] || { print -u2 "oo: no $OO_CFG/import (install_copy.sh deploy)"; return 1; }
+  _obs_docker_ok && _obs_running $OBS_CH || { print -u2 "oo: SigNoz's ClickHouse isn't running (obs_start)"; return 1; }
+  [[ -e $dir/personal || -e $dir/work-claude ]] && { print -u2 "oo: $dir already has an export"; return 1; }
+  end_us=${OO_LAB_BEFORE_US:-$(( $(date +%s) * 1000000 ))}
+  dev=$(_oo_device)
+  local work_l="resources_string['service.name'] = 'claude-code' AND resources_string['agent.config'] = 'claude'"
+  local work_t="serviceName = 'claude-code' AND resources_string['agent.config'] = 'claude'"
+  local work_m="metric_name LIKE 'claude_code.%' AND JSONExtractString(labels, 'agent.config') = 'claude'"
+  print "oo: exporting all of SigNoz before $(date -r $(( end_us / 1000000 )) '+%Y-%m-%d %H:%M:%S') into $dir"
+  print "oo: personal (myclaude, Codex, Cursor, Antigravity, toolshelf, other)"
+  _oo_export_part $dir/personal $(( end_us * 1000 )) "$dev" logs,traces,metrics \
+    "AND NOT ($work_l)" "AND NOT ($work_t)" \
+    "metric_name NOT LIKE 'signoz%' AND NOT ($work_m)" "s.metric_name NOT LIKE 'signoz%'" "" || return 1
+  print "oo: work-claude (Claude Code, agent.config=claude)"
+  _oo_export_part $dir/work-claude $(( end_us * 1000 )) "$dev" logs,traces,metrics \
+    "AND $work_l" "AND $work_t" "$work_m" "s.metric_name LIKE 'claude_code.%'" "" || return 1
+  for part in personal work-claude; do
+    print "before_us=$end_us\ndevice=$dev\nfrom=SigNoz on $dev, oo_lab_export $(date '+%Y-%m-%d %H:%M')" >> $dir/$part/EXPORT_INFO
+    print "Unpack, then: oo_import <this folder> (needs 64-openobserve.zsh and the collector token)." > $dir/$part/README.txt
+  done
+  print "oo: raw: $(du -sh $dir | cut -f1). Compressing (a few minutes) …"
+  for part in personal work-claude; do
+    COPYFILE_DISABLE=1 tar -C $dir -czf $dir/$part.tar.gz $part || { print -u2 "oo: tar failed for $part"; return 1; }
+    tar -tzf $dir/$part.tar.gz > /dev/null || { print -u2 "oo: $part.tar.gz doesn't read back"; return 1; }
+    print "  $part.tar.gz  $(du -h $dir/$part.tar.gz | cut -f1)  ($(command ls $dir/$part/batches | wc -l | tr -d ' ') batch files; $(tr '\n' ' ' < $dir/$part/EXPORT_INFO | sed 's/ from=.*//'))"
+  done
+  print "oo: both archives read back fine. Copy them to the lab, then free the raw folders:"
+  print "  rm -rf ${(q)dir}/personal ${(q)dir}/work-claude"
 }
 
 # --- Alerts → Telegram ----------------------------------------------------------------

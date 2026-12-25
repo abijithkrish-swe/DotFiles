@@ -20,6 +20,9 @@ OpenObserve: native, started by launchd at login (64-openobserve.zsh)
                  batch files in ~/.local/share/openobserve-import/<time>/ (needs obs_start)
   oo_import [dir]          send them to OpenObserve with the collector's token;
                  resumable (sent files move to done/). Default: the newest export
+  oo_lab_export [dir]      all of SigNoz for the home lab: personal.tar.gz (myclaude,
+                 Codex, Cursor, Antigravity, toolshelf) + work-claude.tar.gz; prints
+                 the rm command for the raw folders. Lab: untar, oo_import <folder>
   oo_claude_folders [--dry-run]   past Claude sessions' folders (from transcripts), so
                  dashboards can name projects that have no git remote
   oo_lookup [list | add <folder> <name> | init]   folder → project names (enrichment
