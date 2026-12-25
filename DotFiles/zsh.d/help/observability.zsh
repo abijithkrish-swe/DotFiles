@@ -24,6 +24,10 @@ OpenObserve: native, started by launchd at login (64-openobserve.zsh)
                  dashboards can name projects that have no git remote
   oo_lookup [list | add <folder> <name> | init]   folder → project names (enrichment
                  table project_lookup; also in the UI: Pipelines → Enrichment tables)
+  oo_alerts [list | setup | test | load]   alerts → Telegram: setup asks for the bot
+                 token (hidden) and chat id once; load creates or updates the alerts
+                 in ~/.config/openobserve/alerts/ (by name); test (after load) sends
+                 a test message through the alerts-test alert
   UI http://localhost:5080 · data ~/.local/share/openobserve · 2 years kept
   Agents send to 127.0.0.1:4317 (gRPC) / 4318 (HTTP): the OpenTelemetry Collector
   adds the login (~/.config/secrets/openobserve-ingest) and splits logs and traces

@@ -1,0 +1,26 @@
+{
+  "name": "alerts-test",
+  "description": "oo_alerts test: a marker event, so a test message goes through the real path (alert, template, destination).",
+  "enabled": true,
+  "stream_type": "logs",
+  "stream_name": "toolshelf",
+  "is_real_time": false,
+  "query_condition": {
+    "type": "sql",
+    "sql": "SELECT replace(replace(summary, chr(34), chr(8221)), chr(39), chr(8217)) AS summary FROM \"toolshelf\" WHERE event_name = 'oo_alerts.test'"
+  },
+  "trigger_condition": {
+    "period": 5,
+    "operator": ">=",
+    "threshold": 1,
+    "frequency": 1,
+    "frequency_type": "minutes",
+    "silence": 1
+  },
+  "destinations": [
+    "Telegram"
+  ],
+  "row_template": "{summary}",
+  "row_template_type": "String",
+  "tz_offset": 330
+}

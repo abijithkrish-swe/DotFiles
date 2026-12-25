@@ -1,0 +1,26 @@
+{
+  "name": "toolshelf-failures",
+  "description": "More than 10 failed toolshelf runs from one agent in an hour.",
+  "enabled": true,
+  "stream_type": "traces",
+  "stream_name": "toolshelf",
+  "is_real_time": false,
+  "query_condition": {
+    "type": "sql",
+    "sql": "SELECT COALESCE(service_agent_client, '(unknown)') AS client, count(*) AS failed FROM \"toolshelf\" WHERE operation_name = 'toolshelf.run' AND span_status = 'ERROR' GROUP BY COALESCE(service_agent_client, '(unknown)') HAVING count(*) > 10"
+  },
+  "trigger_condition": {
+    "period": 60,
+    "operator": ">=",
+    "threshold": 1,
+    "frequency": 5,
+    "frequency_type": "minutes",
+    "silence": 60
+  },
+  "destinations": [
+    "Telegram"
+  ],
+  "row_template": "{failed} failed toolshelf runs from {client} in the last hour",
+  "row_template_type": "String",
+  "tz_offset": 330
+}

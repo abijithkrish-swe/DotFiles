@@ -1,0 +1,6 @@
+{
+  "name": "telegram",
+  "type": "http",
+  "title": "",
+  "body": "{\"text\":\"🔔 {alert_name}\\n{rows}\"}"
+}

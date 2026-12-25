@@ -1,0 +1,26 @@
+{
+  "name": "blocked-command",
+  "description": "The guard or toolshelf run blocked an agent command.",
+  "enabled": true,
+  "stream_type": "logs",
+  "stream_name": "toolshelf",
+  "is_real_time": false,
+  "query_condition": {
+    "type": "sql",
+    "sql": "SELECT count(*) AS blocked FROM \"toolshelf\" WHERE event_name = 'toolshelf.blocked' HAVING count(*) > 0"
+  },
+  "trigger_condition": {
+    "period": 60,
+    "operator": ">=",
+    "threshold": 1,
+    "frequency": 5,
+    "frequency_type": "minutes",
+    "silence": 60
+  },
+  "destinations": [
+    "Telegram"
+  ],
+  "row_template": "toolshelf blocked {blocked} agent command(s) in the last hour",
+  "row_template_type": "String",
+  "tz_offset": 330
+}

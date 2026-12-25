@@ -1,0 +1,26 @@
+{
+  "name": "cursor-turn-error",
+  "description": "A Cursor agent turn ended with an error (limit reached or model error).",
+  "enabled": true,
+  "stream_type": "logs",
+  "stream_name": "cursor",
+  "is_real_time": false,
+  "query_condition": {
+    "type": "sql",
+    "sql": "SELECT count(*) AS errors FROM \"cursor\" WHERE event_name = 'cursor.stop' AND status = 'error' HAVING count(*) > 0"
+  },
+  "trigger_condition": {
+    "period": 60,
+    "operator": ">=",
+    "threshold": 1,
+    "frequency": 1,
+    "frequency_type": "minutes",
+    "silence": 60
+  },
+  "destinations": [
+    "Telegram"
+  ],
+  "row_template": "Cursor: {errors} agent turn(s) failed in the last hour",
+  "row_template_type": "String",
+  "tz_offset": 330
+}

@@ -585,6 +585,48 @@ for f in *.json; do
 done
 ```
 
+### The same alerts in OpenObserve
+
+`DotFiles/config/openobserve/alerts/*.json` holds the eight alerts above for
+OpenObserve (deployed to `~/.config/openobserve/alerts/`), plus `alerts-test`,
+and `telegram.template.json` the message they send. One-time setup, then load:
+
+```
+oo_alerts setup   # template + the "Telegram" destination; asks for the bot token (hidden) and chat id
+oo_alerts load    # create or update every alert, matched by name (safe to re-run)
+oo_alerts test    # a marker event; alerts-test sends it to Telegram within a minute or two
+oo_alerts         # list: on/off, last fired
+```
+
+How they differ from SigNoz's:
+
+- **Names are the file names** (`daily-cost`, `rate-limit-hit` …): OpenObserve
+  refuses spaces and `:` in alert names. The message's first line is the name.
+- **`oo_alerts test` goes the real way:** OpenObserve's own test-send works only
+  with its newer "content templates", which a plain webhook can't use. So the
+  test writes one `oo_alerts.test` event to the toolshelf stream, and the
+  `alerts-test` alert picks it up: query, template, destination, Telegram.
+- **Quotes in free text** (the guide summary) are turned into curly quotes
+  (” ’) in the SQL: OpenObserve backslash-escapes straight quotes in row values,
+  and Telegram would show `\'`.
+
+- **Each alert is one SQL query** (*Alerts → New alert → SQL*). It fires when
+  the query returns at least one row (`>= 1`), so the threshold lives in the
+  SQL: `HAVING sum(cost_usd) > 60`, `HAVING count(*) > 10`. A group-by gives
+  one line per group (per config, per agent).
+- **The message is the row:** each alert's `row_template` (`{agent_config}:
+  ${value} today`) is filled per row and put in `{rows}` of the template.
+- **Period** is the window the query reads (60 minutes for most); the daily
+  cost alert reads 24 hours and its SQL cuts at midnight IST itself.
+  **Silence** = the period, so one event sends one message, not one a minute.
+- **Where the token lives:** only inside the destination's URL in
+  OpenObserve's own database (`~/.local/share/openobserve`). The API reads it
+  back blank; the repo and the files never hold it. To change it, delete the
+  destination (*Alerts → Destinations*) and run `oo_alerts setup` again.
+- Test: `zsh -f tests/openobserve/alerts-test.zsh` (toolshelf, tools
+  `openobserve` and `python`): a throwaway OpenObserve, a local listener in
+  place of Telegram, data that trips all eight, and the messages that arrive.
+
 **SRE habit:** for every alert, write down what you would *do* when it fires.
 If the answer is "nothing", it's a dashboard panel, not an alert.
 

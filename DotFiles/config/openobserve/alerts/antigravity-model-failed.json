@@ -1,0 +1,26 @@
+{
+  "name": "antigravity-model-failed",
+  "description": "An Antigravity model call failed: quota reached or another non-recoverable error.",
+  "enabled": true,
+  "stream_type": "logs",
+  "stream_name": "antigravity",
+  "is_real_time": false,
+  "query_condition": {
+    "type": "sql",
+    "sql": "SELECT error_type, count(*) AS calls FROM \"antigravity\" WHERE event_name = 'antigravity.gen_ai.usage' AND error_type IS NOT NULL GROUP BY error_type"
+  },
+  "trigger_condition": {
+    "period": 60,
+    "operator": ">=",
+    "threshold": 1,
+    "frequency": 1,
+    "frequency_type": "minutes",
+    "silence": 60
+  },
+  "destinations": [
+    "Telegram"
+  ],
+  "row_template": "Antigravity model call failed: {error_type} ({calls}x)",
+  "row_template_type": "String",
+  "tz_offset": 330
+}

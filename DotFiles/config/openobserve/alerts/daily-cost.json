@@ -1,0 +1,26 @@
+{
+  "name": "daily-cost",
+  "description": "Claude Code cost since midnight IST passed $60 for a config. Silenced for the rest of the window once sent.",
+  "enabled": true,
+  "stream_type": "logs",
+  "stream_name": "claude",
+  "is_real_time": false,
+  "query_condition": {
+    "type": "sql",
+    "sql": "SELECT agent_config, round(sum(cost_usd), 2) AS value FROM \"claude\" WHERE event_name = 'api_request' AND _timestamp >= (CAST(to_unixtime(date_trunc('day', now() + INTERVAL '330 minutes')) AS BIGINT) - 19800) * 1000000 GROUP BY agent_config HAVING sum(cost_usd) > 60"
+  },
+  "trigger_condition": {
+    "period": 1440,
+    "operator": ">=",
+    "threshold": 1,
+    "frequency": 5,
+    "frequency_type": "minutes",
+    "silence": 1440
+  },
+  "destinations": [
+    "Telegram"
+  ],
+  "row_template": "{agent_config}: ${value} today (budget $60)",
+  "row_template_type": "String",
+  "tz_offset": 330
+}

@@ -426,6 +426,82 @@ oo_import() {
   (( failed == 0 ))
 }
 
+# --- Alerts → Telegram ----------------------------------------------------------------
+# oo_alerts setup   the message template, then the "Telegram" destination: asks for
+#                   the bot token (hidden) and chat id; they live only in the
+#                   destination's URL inside OpenObserve, which reads them back blank
+# oo_alerts load    create or update every alert in ~/.config/openobserve/alerts/ (by name)
+# oo_alerts test    a marker event that the alerts-test alert sends on (after load)
+# oo_alerts [list]  alerts with on/off and last fired
+# Files: DotFiles/config/openobserve/alerts/. Docs/ObservabilityDashboards.md, "Alerts".
+OO_ALERT_DEST=${OO_ALERT_DEST:-Telegram}
+
+oo_alerts() {
+  emulate -L zsh
+  local auth u dir=$OO_CFG/alerts f name id code resp tok chat url
+  _oo_healthy && [[ -s $OO_AUTH_FILE ]] || { print -u2 "oo: OpenObserve isn't running or has no collector token"; return 1; }
+  auth=$(<$OO_AUTH_FILE); u=$(_oo_url)
+  local -a H; H=(-H "Authorization: $auth" -H 'Content-Type: application/json')
+  case ${1:-list} in
+    setup)
+      [[ -f $dir/telegram.template.json ]] || { print -u2 "oo: no $dir (install_copy.sh deploy)"; return 1; }
+      code=$(_oo_curl -o /dev/null -w '%{http_code}' "${H[@]}" "$u/api/default/alerts/templates/telegram")
+      if [[ $code == 200 ]]; then
+        resp=$(_oo_curl -X PUT "${H[@]}" "$u/api/default/alerts/templates/telegram" --data-binary @$dir/telegram.template.json)
+      else
+        resp=$(_oo_curl -X POST "${H[@]}" "$u/api/default/alerts/templates" --data-binary @$dir/telegram.template.json)
+      fi
+      print "oo: template telegram: $(print -r -- "$resp" | jq -r '.message // .')"
+      code=$(_oo_curl -o /dev/null -w '%{http_code}' "${H[@]}" "$u/api/default/alerts/destinations/$OO_ALERT_DEST")
+      if [[ $code == 200 && -z ${OO_TELEGRAM_URL:-} ]]; then
+        print "oo: destination $OO_ALERT_DEST exists (to replace it, delete it in the UI: Alerts → Destinations)"
+        return 0
+      fi
+      url=${OO_TELEGRAM_URL:-}   # tests point it at a local listener
+      if [[ -z $url ]]; then
+        print -n "Telegram bot token (hidden): "; read -rs tok; print
+        print -n "Telegram chat id: "; read -r chat
+        [[ -n $tok && -n $chat ]] || { print -u2 "oo: token and chat id are both needed"; return 1; }
+        url="https://api.telegram.org/bot$tok/sendMessage?chat_id=$chat"
+      fi
+      resp=$(jq -n --arg n "$OO_ALERT_DEST" --arg url "$url" '{name: $n, type: "http", url: $url, method: "post", template: "telegram", skip_tls_verify: false}' \
+        | _oo_curl -X $([[ $code == 200 ]] && print PUT || print POST) "${H[@]}" \
+            "$u/api/default/alerts/destinations$([[ $code == 200 ]] && print "/$OO_ALERT_DEST")" --data-binary @-)
+      unset tok url
+      print "oo: destination $OO_ALERT_DEST: $(print -r -- "$resp" | jq -r '.message // .')"
+      print "oo: next: oo_alerts load, then oo_alerts test" ;;
+    test)
+      # A marker event that the alerts-test alert picks up: the real path, end to end.
+      resp=$(jq -nc --arg s "Test from oo_alerts on ${HOST%%.*}: alerts reach Telegram" --argjson t $(( $(date +%s) * 1000000 )) \
+          '[{_timestamp: $t, event_name: "oo_alerts.test", summary: $s}]' \
+        | _oo_curl -X POST "${H[@]}" "$u/api/default/toolshelf/_json" --data-binary @-)
+      if [[ $(print -r -- "$resp" | jq -r '.status[0].successful // 0' 2>/dev/null) == 1 ]]; then
+        print "oo: test event sent; the message should arrive within a minute or two (needs oo_alerts load first)"
+      else
+        print -u2 "oo: test event refused: $resp"; return 1
+      fi ;;
+    load)
+      local -A ids
+      resp=$(_oo_curl "${H[@]}" "$u/api/v2/default/alerts")
+      for name id in ${(f)"$(print -r -- "$resp" | jq -r '.list[]? | .name, (.alert_id // .id)')"}; do ids[$name]=$id; done
+      for f in $dir/*.json(N); do
+        [[ $f == *.template.json ]] && continue
+        name=$(jq -r .name $f)
+        if [[ -n ${ids[$name]:-} ]]; then
+          resp=$(jq --arg id "${ids[$name]}" '. + {id: $id}' $f | _oo_curl -w '\n%{http_code}' -X PUT "${H[@]}" "$u/api/v2/default/alerts/${ids[$name]}" --data-binary @-)
+        else
+          resp=$(_oo_curl -w '\n%{http_code}' -X POST "${H[@]}" "$u/api/v2/default/alerts?folder=default" --data-binary @$f)
+        fi
+        code=${resp##*$'\n'}
+        if [[ $code == 200 ]]; then print "  ok   $name"; else print -u2 "  FAIL $name: HTTP $code ${${resp%$'\n'*}[1,200]}"; fi
+      done ;;
+    list)
+      _oo_curl "${H[@]}" "$u/api/v2/default/alerts" \
+        | jq -r '.list[]? | "\(if .enabled then "on " else "off" end)  \(.name)\(if (.last_triggered_at // 0) > 0 then "  (last fired \(.last_triggered_at / 1000000 | floor | todate))" else "" end)"' ;;
+    *) print -u2 "usage: oo_alerts [list | setup | test | load]"; return 2 ;;
+  esac
+}
+
 # --- Project names for folders without a git remote ---------------------------------
 # Claude Code names a project only from a folder's git remote. The folder hook
 # (~/.config/agents/claude-folder-hook.sh) sends each session's folder

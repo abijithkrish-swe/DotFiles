@@ -1,0 +1,26 @@
+{
+  "name": "rate-limit-hit",
+  "description": "A Claude Code request was refused for the account's rate limit.",
+  "enabled": true,
+  "stream_type": "logs",
+  "stream_name": "claude",
+  "is_real_time": false,
+  "query_condition": {
+    "type": "sql",
+    "sql": "SELECT agent_config, count(*) AS hits FROM \"claude\" WHERE event_name = 'api_error' AND lower(error) LIKE '%rate limit%' GROUP BY agent_config"
+  },
+  "trigger_condition": {
+    "period": 60,
+    "operator": ">=",
+    "threshold": 1,
+    "frequency": 1,
+    "frequency_type": "minutes",
+    "silence": 60
+  },
+  "destinations": [
+    "Telegram"
+  ],
+  "row_template": "{agent_config} hit its rate limit ({hits}x in the last hour)",
+  "row_template_type": "String",
+  "tz_offset": 330
+}

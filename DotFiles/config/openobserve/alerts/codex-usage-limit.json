@@ -1,0 +1,26 @@
+{
+  "name": "codex-usage-limit",
+  "description": "Codex reported that its usage limit is reached.",
+  "enabled": true,
+  "stream_type": "logs",
+  "stream_name": "codex",
+  "is_real_time": false,
+  "query_condition": {
+    "type": "sql",
+    "sql": "SELECT count(*) AS hits FROM \"codex\" WHERE event_name = 'codex.sse_event' AND lower(error_message) LIKE '%usage limit%' HAVING count(*) > 0"
+  },
+  "trigger_condition": {
+    "period": 60,
+    "operator": ">=",
+    "threshold": 1,
+    "frequency": 1,
+    "frequency_type": "minutes",
+    "silence": 60
+  },
+  "destinations": [
+    "Telegram"
+  ],
+  "row_template": "Codex hit its usage limit ({hits}x in the last hour)",
+  "row_template_type": "String",
+  "tz_offset": 330
+}
