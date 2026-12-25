@@ -1,0 +1,988 @@
+{
+  "version": 8,
+  "title": "toolshelf: agent runs",
+  "description": "Every toolshelf run (sandbox or docker) as a trace: what agents run, where time goes, what fails or is blocked. Built by DotFiles/config/dashboards/build.mjs.",
+  "role": "",
+  "owner": "",
+  "tabs": [
+    {
+      "tabId": "162374f92d85",
+      "name": "Overview",
+      "panels": [
+        {
+          "id": "Panel_ID5456413",
+          "type": "metric",
+          "title": "Runs",
+          "description": "toolshelf.run spans in range.",
+          "config": {
+            "show_legends": true,
+            "legends_position": null,
+            "decimals": 2,
+            "unit": null,
+            "unit_custom": null
+          },
+          "queryType": "sql",
+          "queries": [
+            {
+              "query": "-- oo: type=traces y=value\nSELECT count(*) AS value FROM \"toolshelf\" WHERE operation_name = 'toolshelf.run'",
+              "customQuery": true,
+              "vrlFunctionQuery": "",
+              "fields": {
+                "stream": "toolshelf",
+                "stream_type": "traces",
+                "x": [],
+                "y": [
+                  {
+                    "label": "value",
+                    "alias": "value",
+                    "column": "value",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "z": [],
+                "breakdown": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "",
+                "layer_type": "scatter",
+                "weight_fixed": 1,
+                "limit": 0,
+                "min": 0,
+                "max": 100,
+                "time_shift": []
+              }
+            }
+          ],
+          "layout": {
+            "x": 0,
+            "y": 0,
+            "w": 48,
+            "h": 8,
+            "i": 1
+          },
+          "htmlContent": "",
+          "markdownContent": ""
+        },
+        {
+          "id": "Panel_ID6504028",
+          "type": "metric",
+          "title": "Failed %",
+          "description": "Runs with an error status (non-zero exit, timeout, blocked).",
+          "config": {
+            "show_legends": true,
+            "legends_position": null,
+            "decimals": 2,
+            "unit": "percent",
+            "unit_custom": null
+          },
+          "queryType": "sql",
+          "queries": [
+            {
+              "query": "-- oo: type=traces y=value\n-- Runs with an error status (non-zero exit, timeout, blocked).\nSELECT round(100.0 * count(*) FILTER (WHERE span_status = 'ERROR') / NULLIF(count(*), 0), 1) AS value\nFROM \"toolshelf\" WHERE operation_name = 'toolshelf.run'",
+              "customQuery": true,
+              "vrlFunctionQuery": "",
+              "fields": {
+                "stream": "toolshelf",
+                "stream_type": "traces",
+                "x": [],
+                "y": [
+                  {
+                    "label": "value",
+                    "alias": "value",
+                    "column": "value",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "z": [],
+                "breakdown": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "",
+                "layer_type": "scatter",
+                "weight_fixed": 1,
+                "limit": 0,
+                "min": 0,
+                "max": 100,
+                "time_shift": []
+              }
+            }
+          ],
+          "layout": {
+            "x": 48,
+            "y": 0,
+            "w": 48,
+            "h": 8,
+            "i": 2
+          },
+          "htmlContent": "",
+          "markdownContent": ""
+        },
+        {
+          "id": "Panel_ID8357599",
+          "type": "metric",
+          "title": "p95 run time",
+          "description": "95th percentile of toolshelf.run duration.",
+          "config": {
+            "show_legends": true,
+            "legends_position": null,
+            "decimals": 2,
+            "unit": "milliseconds",
+            "unit_custom": null
+          },
+          "queryType": "sql",
+          "queries": [
+            {
+              "query": "-- oo: type=traces y=value\n-- duration is in microseconds; shown in ms.\nSELECT round(approx_percentile_cont(CAST(duration AS DOUBLE), 0.95) / 1000.0) AS value\nFROM \"toolshelf\" WHERE operation_name = 'toolshelf.run'",
+              "customQuery": true,
+              "vrlFunctionQuery": "",
+              "fields": {
+                "stream": "toolshelf",
+                "stream_type": "traces",
+                "x": [],
+                "y": [
+                  {
+                    "label": "value",
+                    "alias": "value",
+                    "column": "value",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "z": [],
+                "breakdown": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "",
+                "layer_type": "scatter",
+                "weight_fixed": 1,
+                "limit": 0,
+                "min": 0,
+                "max": 100,
+                "time_shift": []
+              }
+            }
+          ],
+          "layout": {
+            "x": 96,
+            "y": 0,
+            "w": 48,
+            "h": 8,
+            "i": 3
+          },
+          "htmlContent": "",
+          "markdownContent": ""
+        },
+        {
+          "id": "Panel_ID3103207",
+          "type": "metric",
+          "title": "Blocked",
+          "description": "Blocklist hits through run (the Claude hook's are in blocked.jsonl).",
+          "config": {
+            "show_legends": true,
+            "legends_position": null,
+            "decimals": 2,
+            "unit": null,
+            "unit_custom": null
+          },
+          "queryType": "sql",
+          "queries": [
+            {
+              "query": "-- oo: type=logs y=value\nSELECT count(*) AS value FROM \"toolshelf\" WHERE event_name = 'toolshelf.blocked'",
+              "customQuery": true,
+              "vrlFunctionQuery": "",
+              "fields": {
+                "stream": "toolshelf",
+                "stream_type": "logs",
+                "x": [],
+                "y": [
+                  {
+                    "label": "value",
+                    "alias": "value",
+                    "column": "value",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "z": [],
+                "breakdown": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "",
+                "layer_type": "scatter",
+                "weight_fixed": 1,
+                "limit": 0,
+                "min": 0,
+                "max": 100,
+                "time_shift": []
+              }
+            }
+          ],
+          "layout": {
+            "x": 144,
+            "y": 0,
+            "w": 48,
+            "h": 8,
+            "i": 4
+          },
+          "htmlContent": "",
+          "markdownContent": ""
+        },
+        {
+          "id": "Panel_ID6458758",
+          "type": "line",
+          "title": "Runs by agent",
+          "description": "Count of runs per agent.client.",
+          "config": {
+            "show_legends": true,
+            "legends_position": null,
+            "decimals": 2,
+            "unit": null,
+            "unit_custom": null
+          },
+          "queryType": "sql",
+          "queries": [
+            {
+              "query": "-- oo: type=traces x=ts breakdown=agent y=value\nSELECT histogram(_timestamp) AS ts, concat(service_agent_client, ' ', service_agent_config) AS agent, count(*) AS value\nFROM \"toolshelf\" WHERE operation_name = 'toolshelf.run'\nGROUP BY ts, agent\nORDER BY ts",
+              "customQuery": true,
+              "vrlFunctionQuery": "",
+              "fields": {
+                "stream": "toolshelf",
+                "stream_type": "traces",
+                "x": [
+                  {
+                    "label": "ts",
+                    "alias": "ts",
+                    "column": "ts",
+                    "color": null,
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "y": [
+                  {
+                    "label": "value",
+                    "alias": "value",
+                    "column": "value",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "z": [],
+                "breakdown": [
+                  {
+                    "label": "agent",
+                    "alias": "agent",
+                    "column": "agent",
+                    "color": null,
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "",
+                "layer_type": "scatter",
+                "weight_fixed": 1,
+                "limit": 0,
+                "min": 0,
+                "max": 100,
+                "time_shift": []
+              }
+            }
+          ],
+          "layout": {
+            "x": 0,
+            "y": 8,
+            "w": 96,
+            "h": 16,
+            "i": 5
+          },
+          "htmlContent": "",
+          "markdownContent": ""
+        },
+        {
+          "id": "Panel_ID4975754",
+          "type": "line",
+          "title": "p95 time per phase",
+          "description": "Hourly p95 of each span (check, prepare, exec, docker.*), in ms.",
+          "config": {
+            "show_legends": true,
+            "legends_position": null,
+            "decimals": 2,
+            "unit": "milliseconds",
+            "unit_custom": null
+          },
+          "queryType": "sql",
+          "queries": [
+            {
+              "query": "-- oo: type=traces x=ts breakdown=phase y=value\nSELECT histogram(_timestamp, '1 hour') AS ts, operation_name AS phase,\n  approx_percentile_cont(CAST(duration AS DOUBLE), 0.95) / 1000.0 AS value\nFROM \"toolshelf\"\nGROUP BY ts, phase\nORDER BY ts",
+              "customQuery": true,
+              "vrlFunctionQuery": "",
+              "fields": {
+                "stream": "toolshelf",
+                "stream_type": "traces",
+                "x": [
+                  {
+                    "label": "ts",
+                    "alias": "ts",
+                    "column": "ts",
+                    "color": null,
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "y": [
+                  {
+                    "label": "value",
+                    "alias": "value",
+                    "column": "value",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "z": [],
+                "breakdown": [
+                  {
+                    "label": "phase",
+                    "alias": "phase",
+                    "column": "phase",
+                    "color": null,
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "",
+                "layer_type": "scatter",
+                "weight_fixed": 1,
+                "limit": 0,
+                "min": 0,
+                "max": 100,
+                "time_shift": []
+              }
+            }
+          ],
+          "layout": {
+            "x": 96,
+            "y": 8,
+            "w": 96,
+            "h": 16,
+            "i": 6
+          },
+          "htmlContent": "",
+          "markdownContent": ""
+        }
+      ]
+    },
+    {
+      "tabId": "495202417453",
+      "name": "Breakdown",
+      "panels": [
+        {
+          "id": "Panel_ID8115254",
+          "type": "table",
+          "title": "Runs by program",
+          "description": "Grouped by the command's first program.",
+          "config": {
+            "show_legends": true,
+            "legends_position": null,
+            "decimals": 2,
+            "unit": null,
+            "unit_custom": null,
+            "table_dynamic_columns": true,
+            "wrap_table_cells": false
+          },
+          "queryType": "sql",
+          "queries": [
+            {
+              "query": "-- oo: type=traces x=program,client,agent_config,mode y=runs,failed,p50_ms,p95_ms\nSELECT\n  toolshelf_command_name AS program,\n  service_agent_client AS client,\n  service_agent_config AS agent_config,\n  toolshelf_mode AS mode,\n  count(*) AS runs,\n  count(*) FILTER (WHERE span_status = 'ERROR') AS failed,\n  round(approx_percentile_cont(CAST(duration AS DOUBLE), 0.5) / 1000.0) AS p50_ms,\n  round(approx_percentile_cont(CAST(duration AS DOUBLE), 0.95) / 1000.0) AS p95_ms\nFROM \"toolshelf\" WHERE operation_name = 'toolshelf.run'\nGROUP BY program, client, agent_config, mode\nORDER BY runs DESC\nLIMIT 30",
+              "customQuery": true,
+              "vrlFunctionQuery": "",
+              "fields": {
+                "stream": "toolshelf",
+                "stream_type": "traces",
+                "x": [
+                  {
+                    "label": "program",
+                    "alias": "program",
+                    "column": "program",
+                    "color": null,
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "client",
+                    "alias": "client",
+                    "column": "client",
+                    "color": null,
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "agent_config",
+                    "alias": "agent_config",
+                    "column": "agent_config",
+                    "color": null,
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "mode",
+                    "alias": "mode",
+                    "column": "mode",
+                    "color": null,
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "y": [
+                  {
+                    "label": "runs",
+                    "alias": "runs",
+                    "column": "runs",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "failed",
+                    "alias": "failed",
+                    "column": "failed",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "p50_ms",
+                    "alias": "p50_ms",
+                    "column": "p50_ms",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "p95_ms",
+                    "alias": "p95_ms",
+                    "column": "p95_ms",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "z": [],
+                "breakdown": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "",
+                "layer_type": "scatter",
+                "weight_fixed": 1,
+                "limit": 0,
+                "min": 0,
+                "max": 100,
+                "time_shift": []
+              }
+            }
+          ],
+          "layout": {
+            "x": 0,
+            "y": 0,
+            "w": 192,
+            "h": 20,
+            "i": 1
+          },
+          "htmlContent": "",
+          "markdownContent": ""
+        },
+        {
+          "id": "Panel_ID7644877",
+          "type": "table",
+          "title": "Time per phase",
+          "description": "toolshelf's own overhead = toolshelf.run minus sandbox.exec / docker.exec.",
+          "config": {
+            "show_legends": true,
+            "legends_position": null,
+            "decimals": 2,
+            "unit": null,
+            "unit_custom": null,
+            "table_dynamic_columns": true,
+            "wrap_table_cells": false
+          },
+          "queryType": "sql",
+          "queries": [
+            {
+              "query": "-- oo: type=traces x=phase y=spans,p50_ms,p95_ms,error_pct\nSELECT\n  operation_name AS phase,\n  count(*) AS spans,\n  round(approx_percentile_cont(CAST(duration AS DOUBLE), 0.5) / 1000.0, 1) AS p50_ms,\n  round(approx_percentile_cont(CAST(duration AS DOUBLE), 0.95) / 1000.0, 1) AS p95_ms,\n  round(100.0 * count(*) FILTER (WHERE span_status = 'ERROR') / count(*), 1) AS error_pct\nFROM \"toolshelf\"\nGROUP BY phase\nORDER BY p95_ms DESC",
+              "customQuery": true,
+              "vrlFunctionQuery": "",
+              "fields": {
+                "stream": "toolshelf",
+                "stream_type": "traces",
+                "x": [
+                  {
+                    "label": "phase",
+                    "alias": "phase",
+                    "column": "phase",
+                    "color": null,
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "y": [
+                  {
+                    "label": "spans",
+                    "alias": "spans",
+                    "column": "spans",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "p50_ms",
+                    "alias": "p50_ms",
+                    "column": "p50_ms",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "p95_ms",
+                    "alias": "p95_ms",
+                    "column": "p95_ms",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "error_pct",
+                    "alias": "error_pct",
+                    "column": "error_pct",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "z": [],
+                "breakdown": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "",
+                "layer_type": "scatter",
+                "weight_fixed": 1,
+                "limit": 0,
+                "min": 0,
+                "max": 100,
+                "time_shift": []
+              }
+            }
+          ],
+          "layout": {
+            "x": 0,
+            "y": 20,
+            "w": 96,
+            "h": 20,
+            "i": 2
+          },
+          "htmlContent": "",
+          "markdownContent": ""
+        },
+        {
+          "id": "Panel_ID5774167",
+          "type": "table",
+          "title": "Runs by project",
+          "description": "Projects and tool versions agents built.",
+          "config": {
+            "show_legends": true,
+            "legends_position": null,
+            "decimals": 2,
+            "unit": null,
+            "unit_custom": null,
+            "table_dynamic_columns": true,
+            "wrap_table_cells": false
+          },
+          "queryType": "sql",
+          "queries": [
+            {
+              "query": "-- oo: type=traces x=project,tools y=runs,failed,total_s\nSELECT\n  toolshelf_project AS project,\n  toolshelf_tools AS tools,\n  count(*) AS runs,\n  count(*) FILTER (WHERE span_status = 'ERROR') AS failed,\n  round(sum(duration) / 1000000.0) AS total_s\nFROM \"toolshelf\" WHERE operation_name = 'toolshelf.run'\nGROUP BY project, tools\nORDER BY runs DESC\nLIMIT 30",
+              "customQuery": true,
+              "vrlFunctionQuery": "",
+              "fields": {
+                "stream": "toolshelf",
+                "stream_type": "traces",
+                "x": [
+                  {
+                    "label": "project",
+                    "alias": "project",
+                    "column": "project",
+                    "color": null,
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "tools",
+                    "alias": "tools",
+                    "column": "tools",
+                    "color": null,
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "y": [
+                  {
+                    "label": "runs",
+                    "alias": "runs",
+                    "column": "runs",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "failed",
+                    "alias": "failed",
+                    "column": "failed",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "total_s",
+                    "alias": "total_s",
+                    "column": "total_s",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "z": [],
+                "breakdown": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "",
+                "layer_type": "scatter",
+                "weight_fixed": 1,
+                "limit": 0,
+                "min": 0,
+                "max": 100,
+                "time_shift": []
+              }
+            }
+          ],
+          "layout": {
+            "x": 96,
+            "y": 20,
+            "w": 96,
+            "h": 20,
+            "i": 3
+          },
+          "htmlContent": "",
+          "markdownContent": ""
+        }
+      ]
+    },
+    {
+      "tabId": "d9fa6ae9d4dc",
+      "name": "Problems",
+      "panels": [
+        {
+          "id": "Panel_ID7974978",
+          "type": "table",
+          "title": "Failed runs",
+          "description": "Newest first. run_id = the log at ~/.local/state/toolshelf/runs/<run_id>.log.",
+          "config": {
+            "show_legends": true,
+            "legends_position": null,
+            "decimals": 2,
+            "unit": null,
+            "unit_custom": null,
+            "table_dynamic_columns": true,
+            "wrap_table_cells": false
+          },
+          "queryType": "sql",
+          "queries": [
+            {
+              "query": "-- oo: type=traces x=time_ist,client,agent_config,project,program,exit_code,status,command,run_id\n-- Newest first. run_id = the log at ~/.local/state/toolshelf/runs/<run_id>.log.\nSELECT\n  to_char(to_timestamp_micros(_timestamp) + INTERVAL '330 minutes', '%Y-%m-%d %H:%M:%S') AS time_ist,\n  service_agent_client AS client,\n  service_agent_config AS agent_config,\n  toolshelf_project AS project,\n  toolshelf_command_name AS program,\n  process_exit_code AS exit_code,\n  status_message AS status,\n  substr(toolshelf_command, 1, 200) AS command,\n  toolshelf_run_id AS run_id\nFROM \"toolshelf\" WHERE operation_name = 'toolshelf.run' AND span_status = 'ERROR'\nORDER BY _timestamp DESC\nLIMIT 50",
+              "customQuery": true,
+              "vrlFunctionQuery": "",
+              "fields": {
+                "stream": "toolshelf",
+                "stream_type": "traces",
+                "x": [
+                  {
+                    "label": "time_ist",
+                    "alias": "time_ist",
+                    "column": "time_ist",
+                    "color": null,
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "client",
+                    "alias": "client",
+                    "column": "client",
+                    "color": null,
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "agent_config",
+                    "alias": "agent_config",
+                    "column": "agent_config",
+                    "color": null,
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "project",
+                    "alias": "project",
+                    "column": "project",
+                    "color": null,
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "program",
+                    "alias": "program",
+                    "column": "program",
+                    "color": null,
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "exit_code",
+                    "alias": "exit_code",
+                    "column": "exit_code",
+                    "color": null,
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "status",
+                    "alias": "status",
+                    "column": "status",
+                    "color": null,
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "command",
+                    "alias": "command",
+                    "column": "command",
+                    "color": null,
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "run_id",
+                    "alias": "run_id",
+                    "column": "run_id",
+                    "color": null,
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "y": [],
+                "z": [],
+                "breakdown": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "",
+                "layer_type": "scatter",
+                "weight_fixed": 1,
+                "limit": 0,
+                "min": 0,
+                "max": 100,
+                "time_shift": []
+              }
+            }
+          ],
+          "layout": {
+            "x": 0,
+            "y": 0,
+            "w": 192,
+            "h": 20,
+            "i": 1
+          },
+          "htmlContent": "",
+          "markdownContent": ""
+        },
+        {
+          "id": "Panel_ID2394506",
+          "type": "table",
+          "title": "Blocked commands",
+          "description": "Which rule stopped which command. OpenObserve shows the rule (from the event's text); the command is in Failed runs.",
+          "config": {
+            "show_legends": true,
+            "legends_position": null,
+            "decimals": 2,
+            "unit": null,
+            "unit_custom": null,
+            "table_dynamic_columns": true,
+            "wrap_table_cells": false
+          },
+          "queryType": "sql",
+          "queries": [
+            {
+              "query": "-- oo: type=logs x=time_ist,reason\n-- The rule that stopped a run (from the event's text). The command itself is\n-- in \"Failed runs\" (status: blocked). No run has been blocked yet, so the\n-- event's own fields (command, project) don't exist as columns until one is.\nSELECT\n  to_char(to_timestamp_micros(_timestamp) + INTERVAL '330 minutes', '%Y-%m-%d %H:%M:%S') AS time_ist,\n  regexp_replace(body, '^Blocked: ', '') AS reason\nFROM \"toolshelf\"\nWHERE event_name = 'toolshelf.blocked'\nORDER BY _timestamp DESC\nLIMIT 50",
+              "customQuery": true,
+              "vrlFunctionQuery": "",
+              "fields": {
+                "stream": "toolshelf",
+                "stream_type": "logs",
+                "x": [
+                  {
+                    "label": "time_ist",
+                    "alias": "time_ist",
+                    "column": "time_ist",
+                    "color": null,
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "reason",
+                    "alias": "reason",
+                    "column": "reason",
+                    "color": null,
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "y": [],
+                "z": [],
+                "breakdown": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "",
+                "layer_type": "scatter",
+                "weight_fixed": 1,
+                "limit": 0,
+                "min": 0,
+                "max": 100,
+                "time_shift": []
+              }
+            }
+          ],
+          "layout": {
+            "x": 0,
+            "y": 20,
+            "w": 192,
+            "h": 20,
+            "i": 2
+          },
+          "htmlContent": "",
+          "markdownContent": ""
+        }
+      ]
+    }
+  ],
+  "variables": {
+    "list": [],
+    "showDynamicFilters": true
+  },
+  "defaultDatetimeDuration": {
+    "type": "relative",
+    "relativeTimePeriod": "7d",
+    "startTime": 0,
+    "endTime": 0
+  }
+}

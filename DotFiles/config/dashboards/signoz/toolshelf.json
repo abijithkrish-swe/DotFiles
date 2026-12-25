@@ -6,7 +6,7 @@
   "spec": {
     "display": {
       "name": "toolshelf: agent runs",
-      "description": "Every toolshelf run (sandbox or docker) as a trace: what agents run, where time goes, what fails or is blocked. Built by DotFiles/config/signoz/dashboards/build.mjs."
+      "description": "Every toolshelf run (sandbox or docker) as a trace: what agents run, where time goes, what fails or is blocked. Built by DotFiles/config/dashboards/build.mjs."
     },
     "duration": "",
     "layouts": [

@@ -1,0 +1,511 @@
+{
+  "version": 8,
+  "title": "AI tools: what agents use",
+  "description": "Tools and MCP calls in Claude Code and Codex, with success rates, durations and approval decisions. Built by DotFiles/config/dashboards/build.mjs.",
+  "role": "",
+  "owner": "",
+  "tabs": [
+    {
+      "tabId": "92802e4c9682",
+      "name": "Usage",
+      "panels": [
+        {
+          "id": "Panel_ID4259351",
+          "type": "line",
+          "title": "Tool calls per hour",
+          "description": "tool_result events by agent.",
+          "config": {
+            "show_legends": true,
+            "legends_position": null,
+            "decimals": 2,
+            "unit": null,
+            "unit_custom": null
+          },
+          "queryType": "sql",
+          "queries": [
+            {
+              "query": "-- oo: type=logs x=ts breakdown=agent y=value\nSELECT ts, agent, sum(n) AS value FROM (\n  SELECT histogram(_timestamp, '1 hour') AS ts, agent_config AS agent, count(*) AS n\n  FROM \"claude\" WHERE event_name = 'tool_result' GROUP BY ts, agent\n  UNION ALL\n  SELECT histogram(_timestamp, '1 hour') AS ts, 'codex' AS agent, count(*) AS n\n  FROM \"codex\" WHERE event_name = 'codex.tool_result' GROUP BY ts\n)\nGROUP BY ts, agent\nORDER BY ts",
+              "customQuery": true,
+              "vrlFunctionQuery": "",
+              "fields": {
+                "stream": "claude",
+                "stream_type": "logs",
+                "x": [
+                  {
+                    "label": "ts",
+                    "alias": "ts",
+                    "column": "ts",
+                    "color": null,
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "y": [
+                  {
+                    "label": "value",
+                    "alias": "value",
+                    "column": "value",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "z": [],
+                "breakdown": [
+                  {
+                    "label": "agent",
+                    "alias": "agent",
+                    "column": "agent",
+                    "color": null,
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "",
+                "layer_type": "scatter",
+                "weight_fixed": 1,
+                "limit": 0,
+                "min": 0,
+                "max": 100,
+                "time_shift": []
+              }
+            }
+          ],
+          "layout": {
+            "x": 0,
+            "y": 0,
+            "w": 192,
+            "h": 16,
+            "i": 1
+          },
+          "htmlContent": "",
+          "markdownContent": ""
+        },
+        {
+          "id": "Panel_ID5865662",
+          "type": "table",
+          "title": "Claude Code tools",
+          "description": "bash:<program> and mcp:<server>/<tool> are split out of Bash and mcp_tool.",
+          "config": {
+            "show_legends": true,
+            "legends_position": null,
+            "decimals": 2,
+            "unit": null,
+            "unit_custom": null,
+            "table_dynamic_columns": true,
+            "wrap_table_cells": false
+          },
+          "queryType": "sql",
+          "queries": [
+            {
+              "query": "-- oo: type=logs x=tool,agent_config y=calls,success_pct,p50_ms,p95_ms\n-- bash:<program>: the first word of the command after leading `cd X &&` and\n-- VAR=value assignments, without its folder. mcp:<server>/<tool> for MCP calls.\nSELECT tool, agent_config, count(*) AS calls,\n  round(100.0 * count(*) FILTER (WHERE success = 'true') / count(*), 1) AS success_pct,\n  round(approx_percentile_cont(try_cast(duration_ms AS DOUBLE), 0.5)) AS p50_ms,\n  round(approx_percentile_cont(try_cast(duration_ms AS DOUBLE), 0.95)) AS p95_ms\nFROM (\n  SELECT agent_config, success, duration_ms,\n    CASE\n      WHEN tool_name = 'mcp_tool' THEN concat('mcp:', json_get_str(tool_parameters, 'mcp_server_name'), '/', json_get_str(tool_parameters, 'mcp_tool_name'))\n      WHEN tool_name = 'Bash' THEN concat('bash:', regexp_replace(split_part(\n        regexp_replace(regexp_replace(json_get_str(tool_parameters, 'full_command'),\n          '^(\\s*cd\\s+\\S+\\s*(&&|;)\\s*)+', ''), '^\\s*(\\w+=\\S*\\s+)*', ''), ' ', 1), '^.*/', ''))\n      ELSE tool_name\n    END AS tool\n  FROM \"claude\"\n  WHERE event_name = 'tool_result'\n)\nGROUP BY tool, agent_config\nORDER BY calls DESC\nLIMIT 40",
+              "customQuery": true,
+              "vrlFunctionQuery": "",
+              "fields": {
+                "stream": "claude",
+                "stream_type": "logs",
+                "x": [
+                  {
+                    "label": "tool",
+                    "alias": "tool",
+                    "column": "tool",
+                    "color": null,
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "agent_config",
+                    "alias": "agent_config",
+                    "column": "agent_config",
+                    "color": null,
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "y": [
+                  {
+                    "label": "calls",
+                    "alias": "calls",
+                    "column": "calls",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "success_pct",
+                    "alias": "success_pct",
+                    "column": "success_pct",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "p50_ms",
+                    "alias": "p50_ms",
+                    "column": "p50_ms",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "p95_ms",
+                    "alias": "p95_ms",
+                    "column": "p95_ms",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "z": [],
+                "breakdown": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "",
+                "layer_type": "scatter",
+                "weight_fixed": 1,
+                "limit": 0,
+                "min": 0,
+                "max": 100,
+                "time_shift": []
+              }
+            }
+          ],
+          "layout": {
+            "x": 0,
+            "y": 16,
+            "w": 192,
+            "h": 20,
+            "i": 2
+          },
+          "htmlContent": "",
+          "markdownContent": ""
+        },
+        {
+          "id": "Panel_ID8138602",
+          "type": "table",
+          "title": "MCP calls by server",
+          "description": "Across Claude Code and Codex.",
+          "config": {
+            "show_legends": true,
+            "legends_position": null,
+            "decimals": 2,
+            "unit": null,
+            "unit_custom": null,
+            "table_dynamic_columns": true,
+            "wrap_table_cells": false
+          },
+          "queryType": "sql",
+          "queries": [
+            {
+              "query": "-- oo: type=logs x=agent,server,tool y=calls\nSELECT agent, server, tool, count(*) AS calls FROM (\n  SELECT concat('claude-code ', agent_config) AS agent,\n    json_get_str(tool_parameters, 'mcp_server_name') AS server,\n    json_get_str(tool_parameters, 'mcp_tool_name') AS tool\n  FROM \"claude\" WHERE event_name = 'tool_result' AND tool_name = 'mcp_tool'\n  UNION ALL\n  SELECT 'codex' AS agent, mcp_server AS server, tool_name AS tool\n  FROM \"codex\" WHERE event_name = 'codex.tool_result' AND mcp_server IS NOT NULL AND mcp_server <> ''\n)\nGROUP BY agent, server, tool\nORDER BY calls DESC\nLIMIT 30",
+              "customQuery": true,
+              "vrlFunctionQuery": "",
+              "fields": {
+                "stream": "claude",
+                "stream_type": "logs",
+                "x": [
+                  {
+                    "label": "agent",
+                    "alias": "agent",
+                    "column": "agent",
+                    "color": null,
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "server",
+                    "alias": "server",
+                    "column": "server",
+                    "color": null,
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "tool",
+                    "alias": "tool",
+                    "column": "tool",
+                    "color": null,
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "y": [
+                  {
+                    "label": "calls",
+                    "alias": "calls",
+                    "column": "calls",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "z": [],
+                "breakdown": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "",
+                "layer_type": "scatter",
+                "weight_fixed": 1,
+                "limit": 0,
+                "min": 0,
+                "max": 100,
+                "time_shift": []
+              }
+            }
+          ],
+          "layout": {
+            "x": 0,
+            "y": 36,
+            "w": 96,
+            "h": 20,
+            "i": 3
+          },
+          "htmlContent": "",
+          "markdownContent": ""
+        },
+        {
+          "id": "Panel_ID6319971",
+          "type": "table",
+          "title": "Codex tools",
+          "description": "Codex logs no output (tool_result.max_bytes = 0).",
+          "config": {
+            "show_legends": true,
+            "legends_position": null,
+            "decimals": 2,
+            "unit": null,
+            "unit_custom": null,
+            "table_dynamic_columns": true,
+            "wrap_table_cells": false
+          },
+          "queryType": "sql",
+          "queries": [
+            {
+              "query": "-- oo: type=logs x=tool y=calls,success_pct,p50_ms,p95_ms\nSELECT tool, count(*) AS calls,\n  round(100.0 * count(*) FILTER (WHERE success = 'true') / count(*), 1) AS success_pct,\n  round(approx_percentile_cont(COALESCE(try_cast(duration_ms AS DOUBLE), 0), 0.5)) AS p50_ms,\n  round(approx_percentile_cont(COALESCE(try_cast(duration_ms AS DOUBLE), 0), 0.95)) AS p95_ms\nFROM (\n  SELECT CASE WHEN mcp_server IS NULL OR mcp_server = '' THEN tool_name\n              ELSE concat('mcp:', mcp_server, '/', tool_name) END AS tool,\n    success, duration_ms\n  FROM \"codex\" WHERE event_name = 'codex.tool_result'\n)\nGROUP BY tool\nORDER BY calls DESC\nLIMIT 25",
+              "customQuery": true,
+              "vrlFunctionQuery": "",
+              "fields": {
+                "stream": "codex",
+                "stream_type": "logs",
+                "x": [
+                  {
+                    "label": "tool",
+                    "alias": "tool",
+                    "column": "tool",
+                    "color": null,
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "y": [
+                  {
+                    "label": "calls",
+                    "alias": "calls",
+                    "column": "calls",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "success_pct",
+                    "alias": "success_pct",
+                    "column": "success_pct",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "p50_ms",
+                    "alias": "p50_ms",
+                    "column": "p50_ms",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "p95_ms",
+                    "alias": "p95_ms",
+                    "column": "p95_ms",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "z": [],
+                "breakdown": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "",
+                "layer_type": "scatter",
+                "weight_fixed": 1,
+                "limit": 0,
+                "min": 0,
+                "max": 100,
+                "time_shift": []
+              }
+            }
+          ],
+          "layout": {
+            "x": 96,
+            "y": 36,
+            "w": 96,
+            "h": 20,
+            "i": 4
+          },
+          "htmlContent": "",
+          "markdownContent": ""
+        },
+        {
+          "id": "Panel_ID8146725",
+          "type": "table",
+          "title": "Tool approvals",
+          "description": "Claude Code tool_decision: accepted or rejected, and by whom (config rule, hook, you).",
+          "config": {
+            "show_legends": true,
+            "legends_position": null,
+            "decimals": 2,
+            "unit": null,
+            "unit_custom": null,
+            "table_dynamic_columns": true,
+            "wrap_table_cells": false
+          },
+          "queryType": "sql",
+          "queries": [
+            {
+              "query": "-- oo: type=logs x=tool,agent_config,decision,decided_by y=times\n-- Claude Code fills `decision` and `source` (decision_type/_source stay empty).\nSELECT tool_name AS tool, agent_config, decision, source AS decided_by, count(*) AS times\nFROM \"claude\"\nWHERE event_name = 'tool_decision'\nGROUP BY tool, agent_config, decision, decided_by\nORDER BY times DESC\nLIMIT 30",
+              "customQuery": true,
+              "vrlFunctionQuery": "",
+              "fields": {
+                "stream": "claude",
+                "stream_type": "logs",
+                "x": [
+                  {
+                    "label": "tool",
+                    "alias": "tool",
+                    "column": "tool",
+                    "color": null,
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "agent_config",
+                    "alias": "agent_config",
+                    "column": "agent_config",
+                    "color": null,
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "decision",
+                    "alias": "decision",
+                    "column": "decision",
+                    "color": null,
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "decided_by",
+                    "alias": "decided_by",
+                    "column": "decided_by",
+                    "color": null,
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "y": [
+                  {
+                    "label": "times",
+                    "alias": "times",
+                    "column": "times",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "z": [],
+                "breakdown": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "",
+                "layer_type": "scatter",
+                "weight_fixed": 1,
+                "limit": 0,
+                "min": 0,
+                "max": 100,
+                "time_shift": []
+              }
+            }
+          ],
+          "layout": {
+            "x": 0,
+            "y": 56,
+            "w": 192,
+            "h": 20,
+            "i": 5
+          },
+          "htmlContent": "",
+          "markdownContent": ""
+        }
+      ]
+    }
+  ],
+  "variables": {
+    "list": [],
+    "showDynamicFilters": true
+  },
+  "defaultDatetimeDuration": {
+    "type": "relative",
+    "relativeTimePeriod": "7d",
+    "startTime": 0,
+    "endTime": 0
+  }
+}

@@ -6,7 +6,7 @@
   "spec": {
     "display": {
       "name": "AI usage: spend, tokens, work",
-      "description": "Claude Code (claude / myclaude), Codex, Antigravity and Cursor: which one you use, cost, tokens, cache, prompts, active time, API latency. Cost is Claude Code's cost_usd and Cursor's list-price estimate; Codex and Antigravity report tokens only. Days are IST. Built by DotFiles/config/signoz/dashboards/build.mjs."
+      "description": "Claude Code (claude / myclaude), Codex, Antigravity and Cursor: which one you use, cost, tokens, cache, prompts, active time, API latency. Cost is Claude Code's cost_usd (and Cursor's list-price estimate, when it sends one); Codex and Antigravity report tokens only. Days are IST. Built by DotFiles/config/dashboards/build.mjs."
     },
     "duration": "",
     "layouts": [
@@ -506,7 +506,7 @@
         "spec": {
           "display": {
             "name": "Cost today (IST)",
-            "description": "Claude Code cost since midnight IST (ignores the time range)."
+            "description": "Claude Code cost since midnight IST."
           },
           "plugin": {
             "kind": "signoz/NumberPanel",
@@ -739,7 +739,7 @@
         "spec": {
           "display": {
             "name": "Cost over time (metric)",
-            "description": "claude_code.cost.usage: Increase / Sum by agent.config. Trails the events by up to 15 s."
+            "description": "claude_code.cost.usage by agent.config. Trails the events by up to 15 s."
           },
           "plugin": {
             "kind": "signoz/TimeSeriesPanel",
@@ -1199,7 +1199,7 @@
         "spec": {
           "display": {
             "name": "Claude tokens by type",
-            "description": "claude_code.token.usage: Increase / Sum by type and agent.config."
+            "description": "claude_code.token.usage by type and agent.config."
           },
           "plugin": {
             "kind": "signoz/TimeSeriesPanel",
@@ -1291,7 +1291,7 @@
         "spec": {
           "display": {
             "name": "Codex tokens by type",
-            "description": "codex.turn.token_usage.sum by token_type and model."
+            "description": "Codex tokens by type and model."
           },
           "plugin": {
             "kind": "signoz/TimeSeriesPanel",

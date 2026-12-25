@@ -6,7 +6,7 @@
   "spec": {
     "display": {
       "name": "AI tools: what agents use",
-      "description": "Tools and MCP calls in Claude Code and Codex, with success rates, durations and approval decisions. Built by DotFiles/config/signoz/dashboards/build.mjs."
+      "description": "Tools and MCP calls in Claude Code and Codex, with success rates, durations and approval decisions. Built by DotFiles/config/dashboards/build.mjs."
     },
     "duration": "",
     "layouts": [
@@ -72,7 +72,7 @@
         "spec": {
           "display": {
             "name": "Tool calls per hour",
-            "description": "tool_result events by source."
+            "description": "tool_result events by agent."
           },
           "plugin": {
             "kind": "signoz/TimeSeriesPanel",
@@ -297,7 +297,7 @@
                         "type": "clickhouse_sql",
                         "spec": {
                           "name": "A",
-                          "query": "SELECT\n  attributes_string['tool_name'] AS tool,\n  resources_string['agent.config'] AS agent_config,\n  attributes_string['decision_type'] AS decision,\n  attributes_string['decision_source'] AS decided_by,\n  count() AS times\nFROM signoz_logs.distributed_logs_v2\nWHERE timestamp BETWEEN {{.start_timestamp_nano}} AND {{.end_timestamp_nano}}\n  AND ts_bucket_start BETWEEN {{.start_timestamp}} - 1800 AND {{.end_timestamp}}\n  AND attributes_string['event.name'] = 'tool_decision'\nGROUP BY tool, agent_config, decision, decided_by\nORDER BY times DESC\nLIMIT 30",
+                          "query": "SELECT\n  attributes_string['tool_name'] AS tool,\n  resources_string['agent.config'] AS agent_config,\n  attributes_string['decision'] AS decision,\n  attributes_string['source'] AS decided_by,\n  count() AS times\nFROM signoz_logs.distributed_logs_v2\nWHERE timestamp BETWEEN {{.start_timestamp_nano}} AND {{.end_timestamp_nano}}\n  AND ts_bucket_start BETWEEN {{.start_timestamp}} - 1800 AND {{.end_timestamp}}\n  AND attributes_string['event.name'] = 'tool_decision'\nGROUP BY tool, agent_config, decision, decided_by\nORDER BY times DESC\nLIMIT 30",
                           "disabled": false
                         }
                       }

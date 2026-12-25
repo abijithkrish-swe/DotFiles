@@ -1,0 +1,2897 @@
+{
+  "version": 8,
+  "title": "AI usage: spend, tokens, work",
+  "description": "Claude Code (claude / myclaude), Codex, Antigravity and Cursor: which one you use, cost, tokens, cache, prompts, active time, API latency. Cost is Claude Code's cost_usd (and Cursor's list-price estimate, when it sends one); Codex and Antigravity report tokens only. Days are IST. Built by DotFiles/config/dashboards/build.mjs.",
+  "role": "",
+  "owner": "",
+  "tabs": [
+    {
+      "tabId": "192029234e7b",
+      "name": "Which agent",
+      "panels": [
+        {
+          "id": "Panel_ID4499326",
+          "type": "table",
+          "title": "Usage by agent",
+          "description": "claude, myclaude, codex, antigravity and cursor over the range: active IST days, prompts (and share), sessions, model calls, tokens (input excludes cache reads for all), output share, est. cost (Claude's cost_usd and Cursor's list-price estimate only).",
+          "config": {
+            "show_legends": true,
+            "legends_position": null,
+            "decimals": 2,
+            "unit": null,
+            "unit_custom": null,
+            "table_dynamic_columns": true,
+            "wrap_table_cells": false
+          },
+          "queryType": "sql",
+          "queries": [
+            {
+              "query": "-- oo: type=logs x=agent y=active_days,prompts,prompt_share_pct,sessions,model_calls,input_tokens,cache_read_tokens,output_tokens,output_share_pct,est_cost_usd\n-- Which agent do I use most. One row per agent; each stream's own events\n-- normalised to: day, session, is_prompt, is_call, input/output/cache tokens, cost.\n--   claude/myclaude  user_prompt; api_request (input/output/cache_read_tokens, cost_usd)\n--   codex            codex.user_prompt; codex.sse_event response.completed (*_token_count;\n--                    its input includes cached tokens, so they are subtracted)\n--   antigravity      USER_INPUT steps; antigravity.gen_ai.usage (gen_ai_usage_*)\n--   cursor           cursor.beforeSubmitPrompt; cursor.stop (*_tokens). Cursor's hook\n--                    has never received a cost estimate, so its cost is 0.\nWITH r AS (\n  SELECT agent_config AS agent, _timestamp, session_id AS session,\n         event_name = 'user_prompt' AS is_prompt, event_name = 'api_request' AS is_call,\n         COALESCE(input_tokens, 0) AS input_t, COALESCE(output_tokens, 0) AS output_t,\n         COALESCE(cache_read_tokens, 0) AS cache_t, COALESCE(cost_usd, 0) AS cost\n  FROM \"claude\" WHERE event_name IN ('user_prompt', 'api_request')\n  UNION ALL\n  SELECT 'codex' AS agent, _timestamp, conversation_id AS session,\n         event_name = 'codex.user_prompt' AS is_prompt, event_name = 'codex.sse_event' AS is_call,\n         greatest(COALESCE(try_cast(input_token_count AS BIGINT), 0) - COALESCE(cached_token_count, 0), 0) AS input_t,\n         COALESCE(try_cast(output_token_count AS BIGINT), 0) AS output_t,\n         COALESCE(cached_token_count, 0) AS cache_t, 0.0 AS cost\n  FROM \"codex\" WHERE event_name = 'codex.user_prompt' OR (event_name = 'codex.sse_event' AND event_kind = 'response.completed')\n  UNION ALL\n  SELECT 'antigravity' AS agent, _timestamp, gen_ai_conversation_id AS session,\n         event_name = 'antigravity.step.completed' AS is_prompt, event_name = 'antigravity.gen_ai.usage' AS is_call,\n         COALESCE(gen_ai_usage_input_tokens, 0) AS input_t, COALESCE(gen_ai_usage_output_tokens, 0) AS output_t,\n         COALESCE(gen_ai_usage_cache_read_input_tokens, 0) AS cache_t, 0.0 AS cost\n  FROM \"antigravity\"\n  WHERE event_name = 'antigravity.gen_ai.usage'\n     OR (event_name = 'antigravity.step.completed' AND antigravity_step_type = 'CORTEX_STEP_TYPE_USER_INPUT')\n  UNION ALL\n  SELECT 'cursor' AS agent, _timestamp, conversation_id AS session,\n         event_name = 'cursor.beforeSubmitPrompt' AS is_prompt, event_name = 'cursor.stop' AS is_call,\n         COALESCE(input_tokens, 0) AS input_t, COALESCE(output_tokens, 0) AS output_t,\n         COALESCE(cache_read_tokens, 0) AS cache_t, 0.0 AS cost\n  FROM \"cursor\" WHERE event_name IN ('cursor.beforeSubmitPrompt', 'cursor.stop')\n),\na AS (\n  SELECT agent,\n    count(DISTINCT to_char(to_timestamp_micros(_timestamp) + INTERVAL '330 minutes', '%Y-%m-%d')) AS active_days,\n    count(*) FILTER (WHERE is_prompt) AS prompts,\n    count(DISTINCT session) FILTER (WHERE is_prompt AND session <> '') AS sessions,\n    count(*) FILTER (WHERE is_call) AS model_calls,\n    sum(CASE WHEN is_call THEN input_t ELSE 0 END) AS input_tokens,\n    sum(CASE WHEN is_call THEN cache_t ELSE 0 END) AS cache_read_tokens,\n    sum(CASE WHEN is_call THEN output_t ELSE 0 END) AS output_tokens,\n    round(sum(CASE WHEN is_call THEN cost ELSE 0 END), 2) AS est_cost_usd\n  FROM r GROUP BY agent\n)\nSELECT agent, active_days, prompts,\n  round(100.0 * prompts / sum(prompts) OVER (), 1) AS prompt_share_pct,\n  sessions, model_calls, input_tokens, cache_read_tokens, output_tokens,\n  round(100.0 * output_tokens / sum(output_tokens) OVER (), 1) AS output_share_pct,\n  est_cost_usd\nFROM a\nORDER BY prompts DESC",
+              "customQuery": true,
+              "vrlFunctionQuery": "",
+              "fields": {
+                "stream": "claude",
+                "stream_type": "logs",
+                "x": [
+                  {
+                    "label": "agent",
+                    "alias": "agent",
+                    "column": "agent",
+                    "color": null,
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "y": [
+                  {
+                    "label": "active_days",
+                    "alias": "active_days",
+                    "column": "active_days",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "prompts",
+                    "alias": "prompts",
+                    "column": "prompts",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "prompt_share_pct",
+                    "alias": "prompt_share_pct",
+                    "column": "prompt_share_pct",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "sessions",
+                    "alias": "sessions",
+                    "column": "sessions",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "model_calls",
+                    "alias": "model_calls",
+                    "column": "model_calls",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "input_tokens",
+                    "alias": "input_tokens",
+                    "column": "input_tokens",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "cache_read_tokens",
+                    "alias": "cache_read_tokens",
+                    "column": "cache_read_tokens",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "output_tokens",
+                    "alias": "output_tokens",
+                    "column": "output_tokens",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "output_share_pct",
+                    "alias": "output_share_pct",
+                    "column": "output_share_pct",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "est_cost_usd",
+                    "alias": "est_cost_usd",
+                    "column": "est_cost_usd",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "z": [],
+                "breakdown": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "",
+                "layer_type": "scatter",
+                "weight_fixed": 1,
+                "limit": 0,
+                "min": 0,
+                "max": 100,
+                "time_shift": []
+              }
+            }
+          ],
+          "layout": {
+            "x": 0,
+            "y": 0,
+            "w": 192,
+            "h": 20,
+            "i": 1
+          },
+          "htmlContent": "",
+          "markdownContent": ""
+        },
+        {
+          "id": "Panel_ID4280880",
+          "type": "stacked",
+          "title": "Output tokens per day by agent",
+          "description": "Per IST day, stacked by agent: how much work each one did.",
+          "config": {
+            "show_legends": true,
+            "legends_position": null,
+            "decimals": 2,
+            "unit": null,
+            "unit_custom": null
+          },
+          "queryType": "sql",
+          "queries": [
+            {
+              "query": "-- oo: type=logs x=day breakdown=agent y=value\n-- Output tokens per IST day by agent. Same sources as usage_by_agent.\nSELECT day, agent, sum(t) AS value FROM (\n  SELECT to_char(to_timestamp_micros(_timestamp) + INTERVAL '330 minutes', '%Y-%m-%d') AS day, agent_config AS agent, sum(output_tokens) AS t\n  FROM \"claude\" WHERE event_name = 'api_request' GROUP BY day, agent\n  UNION ALL\n  SELECT to_char(to_timestamp_micros(_timestamp) + INTERVAL '330 minutes', '%Y-%m-%d') AS day, 'codex' AS agent, sum(COALESCE(try_cast(output_token_count AS BIGINT), 0)) AS t\n  FROM \"codex\" WHERE event_name = 'codex.sse_event' AND event_kind = 'response.completed' GROUP BY day\n  UNION ALL\n  SELECT to_char(to_timestamp_micros(_timestamp) + INTERVAL '330 minutes', '%Y-%m-%d') AS day, 'antigravity' AS agent, sum(gen_ai_usage_output_tokens) AS t\n  FROM \"antigravity\" WHERE event_name = 'antigravity.gen_ai.usage' GROUP BY day\n  UNION ALL\n  SELECT to_char(to_timestamp_micros(_timestamp) + INTERVAL '330 minutes', '%Y-%m-%d') AS day, 'cursor' AS agent, sum(output_tokens) AS t\n  FROM \"cursor\" WHERE event_name = 'cursor.stop' GROUP BY day\n)\nGROUP BY day, agent\nORDER BY day",
+              "customQuery": true,
+              "vrlFunctionQuery": "",
+              "fields": {
+                "stream": "claude",
+                "stream_type": "logs",
+                "x": [
+                  {
+                    "label": "day",
+                    "alias": "day",
+                    "column": "day",
+                    "color": null,
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "y": [
+                  {
+                    "label": "value",
+                    "alias": "value",
+                    "column": "value",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "z": [],
+                "breakdown": [
+                  {
+                    "label": "agent",
+                    "alias": "agent",
+                    "column": "agent",
+                    "color": null,
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "",
+                "layer_type": "scatter",
+                "weight_fixed": 1,
+                "limit": 0,
+                "min": 0,
+                "max": 100,
+                "time_shift": []
+              }
+            }
+          ],
+          "layout": {
+            "x": 0,
+            "y": 20,
+            "w": 96,
+            "h": 16,
+            "i": 2
+          },
+          "htmlContent": "",
+          "markdownContent": ""
+        },
+        {
+          "id": "Panel_ID41558",
+          "type": "stacked",
+          "title": "Prompts per day by agent",
+          "description": "Per IST day, stacked by agent: how often you asked each one.",
+          "config": {
+            "show_legends": true,
+            "legends_position": null,
+            "decimals": 2,
+            "unit": null,
+            "unit_custom": null
+          },
+          "queryType": "sql",
+          "queries": [
+            {
+              "query": "-- oo: type=logs x=day breakdown=agent y=value\nSELECT day, agent, sum(n) AS value FROM (\n  SELECT to_char(to_timestamp_micros(_timestamp) + INTERVAL '330 minutes', '%Y-%m-%d') AS day, agent_config AS agent, count(*) AS n\n  FROM \"claude\" WHERE event_name = 'user_prompt' GROUP BY day, agent\n  UNION ALL\n  SELECT to_char(to_timestamp_micros(_timestamp) + INTERVAL '330 minutes', '%Y-%m-%d') AS day, 'codex' AS agent, count(*) AS n\n  FROM \"codex\" WHERE event_name = 'codex.user_prompt' GROUP BY day\n  UNION ALL\n  SELECT to_char(to_timestamp_micros(_timestamp) + INTERVAL '330 minutes', '%Y-%m-%d') AS day, 'cursor' AS agent, count(*) AS n\n  FROM \"cursor\" WHERE event_name = 'cursor.beforeSubmitPrompt' GROUP BY day\n  UNION ALL\n  SELECT to_char(to_timestamp_micros(_timestamp) + INTERVAL '330 minutes', '%Y-%m-%d') AS day, 'antigravity' AS agent, count(*) AS n\n  FROM \"antigravity\" WHERE event_name = 'antigravity.step.completed' AND antigravity_step_type = 'CORTEX_STEP_TYPE_USER_INPUT' GROUP BY day\n)\nGROUP BY day, agent\nORDER BY day",
+              "customQuery": true,
+              "vrlFunctionQuery": "",
+              "fields": {
+                "stream": "claude",
+                "stream_type": "logs",
+                "x": [
+                  {
+                    "label": "day",
+                    "alias": "day",
+                    "column": "day",
+                    "color": null,
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "y": [
+                  {
+                    "label": "value",
+                    "alias": "value",
+                    "column": "value",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "z": [],
+                "breakdown": [
+                  {
+                    "label": "agent",
+                    "alias": "agent",
+                    "column": "agent",
+                    "color": null,
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "",
+                "layer_type": "scatter",
+                "weight_fixed": 1,
+                "limit": 0,
+                "min": 0,
+                "max": 100,
+                "time_shift": []
+              }
+            }
+          ],
+          "layout": {
+            "x": 96,
+            "y": 20,
+            "w": 96,
+            "h": 16,
+            "i": 3
+          },
+          "htmlContent": "",
+          "markdownContent": ""
+        }
+      ]
+    },
+    {
+      "tabId": "1d347bfb4877",
+      "name": "Spend",
+      "panels": [
+        {
+          "id": "Panel_ID9094448",
+          "type": "metric",
+          "title": "Cost today (IST)",
+          "description": "Claude Code cost since midnight IST. Within the selected range: pick at least 'Today'.",
+          "config": {
+            "show_legends": true,
+            "legends_position": null,
+            "decimals": 2,
+            "unit": "custom",
+            "unit_custom": "USD"
+          },
+          "queryType": "sql",
+          "queries": [
+            {
+              "query": "-- oo: type=logs y=value\n-- Claude Code cost since midnight IST (inside the dashboard's time range).\nSELECT sum(cost_usd) AS value\nFROM \"claude\"\nWHERE event_name = 'api_request'\n  AND _timestamp >= to_unixtime(date_trunc('day', now() + INTERVAL '330 minutes') - INTERVAL '330 minutes') * 1000000",
+              "customQuery": true,
+              "vrlFunctionQuery": "",
+              "fields": {
+                "stream": "claude",
+                "stream_type": "logs",
+                "x": [],
+                "y": [
+                  {
+                    "label": "value",
+                    "alias": "value",
+                    "column": "value",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "z": [],
+                "breakdown": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "",
+                "layer_type": "scatter",
+                "weight_fixed": 1,
+                "limit": 0,
+                "min": 0,
+                "max": 100,
+                "time_shift": []
+              }
+            }
+          ],
+          "layout": {
+            "x": 0,
+            "y": 0,
+            "w": 48,
+            "h": 8,
+            "i": 1
+          },
+          "htmlContent": "",
+          "markdownContent": ""
+        },
+        {
+          "id": "Panel_ID9679134",
+          "type": "metric",
+          "title": "Cost in range",
+          "description": "Claude Code cost in the selected time range.",
+          "config": {
+            "show_legends": true,
+            "legends_position": null,
+            "decimals": 2,
+            "unit": "custom",
+            "unit_custom": "USD"
+          },
+          "queryType": "sql",
+          "queries": [
+            {
+              "query": "-- oo: type=logs y=value\nSELECT sum(cost_usd) AS value\nFROM \"claude\"\nWHERE event_name = 'api_request'",
+              "customQuery": true,
+              "vrlFunctionQuery": "",
+              "fields": {
+                "stream": "claude",
+                "stream_type": "logs",
+                "x": [],
+                "y": [
+                  {
+                    "label": "value",
+                    "alias": "value",
+                    "column": "value",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "z": [],
+                "breakdown": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "",
+                "layer_type": "scatter",
+                "weight_fixed": 1,
+                "limit": 0,
+                "min": 0,
+                "max": 100,
+                "time_shift": []
+              }
+            }
+          ],
+          "layout": {
+            "x": 48,
+            "y": 0,
+            "w": 48,
+            "h": 8,
+            "i": 2
+          },
+          "htmlContent": "",
+          "markdownContent": ""
+        },
+        {
+          "id": "Panel_ID3302047",
+          "type": "metric",
+          "title": "Prompts in range",
+          "description": "Prompts typed into Claude Code, Codex, Antigravity and Cursor.",
+          "config": {
+            "show_legends": true,
+            "legends_position": null,
+            "decimals": 2,
+            "unit": null,
+            "unit_custom": null
+          },
+          "queryType": "sql",
+          "queries": [
+            {
+              "query": "-- oo: type=logs y=value\nSELECT sum(n) AS value FROM (\n  SELECT count(*) AS n FROM \"claude\" WHERE event_name = 'user_prompt'\n  UNION ALL SELECT count(*) AS n FROM \"codex\" WHERE event_name = 'codex.user_prompt'\n  UNION ALL SELECT count(*) AS n FROM \"cursor\" WHERE event_name = 'cursor.beforeSubmitPrompt'\n  UNION ALL SELECT count(*) AS n FROM \"antigravity\"\n    WHERE event_name = 'antigravity.step.completed' AND antigravity_step_type = 'CORTEX_STEP_TYPE_USER_INPUT'\n)",
+              "customQuery": true,
+              "vrlFunctionQuery": "",
+              "fields": {
+                "stream": "claude",
+                "stream_type": "logs",
+                "x": [],
+                "y": [
+                  {
+                    "label": "value",
+                    "alias": "value",
+                    "column": "value",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "z": [],
+                "breakdown": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "",
+                "layer_type": "scatter",
+                "weight_fixed": 1,
+                "limit": 0,
+                "min": 0,
+                "max": 100,
+                "time_shift": []
+              }
+            }
+          ],
+          "layout": {
+            "x": 96,
+            "y": 0,
+            "w": 48,
+            "h": 8,
+            "i": 3
+          },
+          "htmlContent": "",
+          "markdownContent": ""
+        },
+        {
+          "id": "Panel_ID596783",
+          "type": "metric",
+          "title": "Sessions in range",
+          "description": "Claude Code sessions plus Codex, Antigravity and Cursor conversations with at least one prompt.",
+          "config": {
+            "show_legends": true,
+            "legends_position": null,
+            "decimals": 2,
+            "unit": null,
+            "unit_custom": null
+          },
+          "queryType": "sql",
+          "queries": [
+            {
+              "query": "-- oo: type=logs y=value\n-- Claude Code sessions plus Codex, Cursor and Antigravity conversations with a prompt.\nSELECT sum(n) AS value FROM (\n  SELECT count(DISTINCT session_id) AS n FROM \"claude\" WHERE event_name = 'user_prompt'\n  UNION ALL SELECT count(DISTINCT conversation_id) AS n FROM \"codex\" WHERE event_name = 'codex.user_prompt'\n  UNION ALL SELECT count(DISTINCT conversation_id) AS n FROM \"cursor\" WHERE event_name = 'cursor.beforeSubmitPrompt'\n  UNION ALL SELECT count(DISTINCT gen_ai_conversation_id) AS n FROM \"antigravity\"\n    WHERE event_name = 'antigravity.step.completed' AND antigravity_step_type = 'CORTEX_STEP_TYPE_USER_INPUT'\n)",
+              "customQuery": true,
+              "vrlFunctionQuery": "",
+              "fields": {
+                "stream": "claude",
+                "stream_type": "logs",
+                "x": [],
+                "y": [
+                  {
+                    "label": "value",
+                    "alias": "value",
+                    "column": "value",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "z": [],
+                "breakdown": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "",
+                "layer_type": "scatter",
+                "weight_fixed": 1,
+                "limit": 0,
+                "min": 0,
+                "max": 100,
+                "time_shift": []
+              }
+            }
+          ],
+          "layout": {
+            "x": 144,
+            "y": 0,
+            "w": 48,
+            "h": 8,
+            "i": 4
+          },
+          "htmlContent": "",
+          "markdownContent": ""
+        },
+        {
+          "id": "Panel_ID4664881",
+          "type": "stacked",
+          "title": "Cost per day by config",
+          "description": "One bar per IST day, stacked by agent.config.",
+          "config": {
+            "show_legends": true,
+            "legends_position": null,
+            "decimals": 2,
+            "unit": "custom",
+            "unit_custom": "USD"
+          },
+          "queryType": "sql",
+          "queries": [
+            {
+              "query": "-- oo: type=logs x=day breakdown=agent_config y=value\nSELECT\n  to_char(to_timestamp_micros(_timestamp) + INTERVAL '330 minutes', '%Y-%m-%d') AS day,\n  agent_config,\n  sum(cost_usd) AS value\nFROM \"claude\"\nWHERE event_name = 'api_request'\nGROUP BY day, agent_config\nORDER BY day",
+              "customQuery": true,
+              "vrlFunctionQuery": "",
+              "fields": {
+                "stream": "claude",
+                "stream_type": "logs",
+                "x": [
+                  {
+                    "label": "day",
+                    "alias": "day",
+                    "column": "day",
+                    "color": null,
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "y": [
+                  {
+                    "label": "value",
+                    "alias": "value",
+                    "column": "value",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "z": [],
+                "breakdown": [
+                  {
+                    "label": "agent_config",
+                    "alias": "agent_config",
+                    "column": "agent_config",
+                    "color": null,
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "",
+                "layer_type": "scatter",
+                "weight_fixed": 1,
+                "limit": 0,
+                "min": 0,
+                "max": 100,
+                "time_shift": []
+              }
+            }
+          ],
+          "layout": {
+            "x": 0,
+            "y": 8,
+            "w": 96,
+            "h": 16,
+            "i": 5
+          },
+          "htmlContent": "",
+          "markdownContent": ""
+        },
+        {
+          "id": "Panel_ID9627793",
+          "type": "line",
+          "title": "Cost over time (metric)",
+          "description": "claude_code.cost.usage by agent.config. Trails the events by up to 15 s.",
+          "config": {
+            "show_legends": true,
+            "legends_position": null,
+            "decimals": 2,
+            "unit": "custom",
+            "unit_custom": "USD"
+          },
+          "queryType": "sql",
+          "queries": [
+            {
+              "query": "-- oo: type=metrics x=ts breakdown=agent_config y=value\n-- claude_code.cost.usage (delta sums): cost per interval by config.\nSELECT histogram(_timestamp) AS ts, agent_config, sum(value) AS value\nFROM \"claude_code_cost_usage\"\nGROUP BY ts, agent_config\nORDER BY ts",
+              "customQuery": true,
+              "vrlFunctionQuery": "",
+              "fields": {
+                "stream": "claude_code_cost_usage",
+                "stream_type": "metrics",
+                "x": [
+                  {
+                    "label": "ts",
+                    "alias": "ts",
+                    "column": "ts",
+                    "color": null,
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "y": [
+                  {
+                    "label": "value",
+                    "alias": "value",
+                    "column": "value",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "z": [],
+                "breakdown": [
+                  {
+                    "label": "agent_config",
+                    "alias": "agent_config",
+                    "column": "agent_config",
+                    "color": null,
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "",
+                "layer_type": "scatter",
+                "weight_fixed": 1,
+                "limit": 0,
+                "min": 0,
+                "max": 100,
+                "time_shift": []
+              }
+            }
+          ],
+          "layout": {
+            "x": 96,
+            "y": 8,
+            "w": 96,
+            "h": 16,
+            "i": 6
+          },
+          "htmlContent": "",
+          "markdownContent": ""
+        },
+        {
+          "id": "Panel_ID8575533",
+          "type": "table",
+          "title": "Cost by model",
+          "description": "Requests, total and average cost per model and config.",
+          "config": {
+            "show_legends": true,
+            "legends_position": null,
+            "decimals": 2,
+            "unit": null,
+            "unit_custom": null,
+            "table_dynamic_columns": true,
+            "wrap_table_cells": false
+          },
+          "queryType": "sql",
+          "queries": [
+            {
+              "query": "-- oo: type=logs x=model,agent_config y=requests,cost_usd,avg_cost_per_request\nSELECT\n  model,\n  agent_config,\n  count(*) AS requests,\n  round(sum(cost_usd), 2) AS cost_usd,\n  round(avg(cost_usd), 4) AS avg_cost_per_request\nFROM \"claude\"\nWHERE event_name = 'api_request'\nGROUP BY model, agent_config\nORDER BY cost_usd DESC",
+              "customQuery": true,
+              "vrlFunctionQuery": "",
+              "fields": {
+                "stream": "claude",
+                "stream_type": "logs",
+                "x": [
+                  {
+                    "label": "model",
+                    "alias": "model",
+                    "column": "model",
+                    "color": null,
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "agent_config",
+                    "alias": "agent_config",
+                    "column": "agent_config",
+                    "color": null,
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "y": [
+                  {
+                    "label": "requests",
+                    "alias": "requests",
+                    "column": "requests",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "cost_usd",
+                    "alias": "cost_usd",
+                    "column": "cost_usd",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "avg_cost_per_request",
+                    "alias": "avg_cost_per_request",
+                    "column": "avg_cost_per_request",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "z": [],
+                "breakdown": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "",
+                "layer_type": "scatter",
+                "weight_fixed": 1,
+                "limit": 0,
+                "min": 0,
+                "max": 100,
+                "time_shift": []
+              }
+            }
+          ],
+          "layout": {
+            "x": 0,
+            "y": 24,
+            "w": 96,
+            "h": 20,
+            "i": 7
+          },
+          "htmlContent": "",
+          "markdownContent": ""
+        },
+        {
+          "id": "Panel_ID9092640",
+          "type": "table",
+          "title": "Cost by repository",
+          "description": "Where the money goes, per repo (vcs.repository.name).",
+          "config": {
+            "show_legends": true,
+            "legends_position": null,
+            "decimals": 2,
+            "unit": null,
+            "unit_custom": null,
+            "table_dynamic_columns": true,
+            "wrap_table_cells": false
+          },
+          "queryType": "sql",
+          "queries": [
+            {
+              "query": "-- oo: type=logs x=repository,agent_config y=requests,cost_usd\nSELECT\n  COALESCE(NULLIF(vcs_repository_name, ''), '(no repo)') AS repository,\n  agent_config,\n  count(*) AS requests,\n  round(sum(cost_usd), 2) AS cost_usd\nFROM \"claude\"\nWHERE event_name = 'api_request'\nGROUP BY repository, agent_config\nORDER BY cost_usd DESC\nLIMIT 20",
+              "customQuery": true,
+              "vrlFunctionQuery": "",
+              "fields": {
+                "stream": "claude",
+                "stream_type": "logs",
+                "x": [
+                  {
+                    "label": "repository",
+                    "alias": "repository",
+                    "column": "repository",
+                    "color": null,
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "agent_config",
+                    "alias": "agent_config",
+                    "column": "agent_config",
+                    "color": null,
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "y": [
+                  {
+                    "label": "requests",
+                    "alias": "requests",
+                    "column": "requests",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "cost_usd",
+                    "alias": "cost_usd",
+                    "column": "cost_usd",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "z": [],
+                "breakdown": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "",
+                "layer_type": "scatter",
+                "weight_fixed": 1,
+                "limit": 0,
+                "min": 0,
+                "max": 100,
+                "time_shift": []
+              }
+            }
+          ],
+          "layout": {
+            "x": 96,
+            "y": 24,
+            "w": 96,
+            "h": 20,
+            "i": 8
+          },
+          "htmlContent": "",
+          "markdownContent": ""
+        },
+        {
+          "id": "Panel_ID4659097",
+          "type": "table",
+          "title": "Models per project",
+          "description": "Which model each project used: share of the project's requests, cost and output tokens.",
+          "config": {
+            "show_legends": true,
+            "legends_position": null,
+            "decimals": 2,
+            "unit": null,
+            "unit_custom": null,
+            "table_dynamic_columns": true,
+            "wrap_table_cells": false
+          },
+          "queryType": "sql",
+          "queries": [
+            {
+              "query": "-- oo: type=logs x=project,model,agent_config y=requests,pct_of_project_requests,cost_usd,output_tokens\nSELECT\n  project, model, agent_config, requests,\n  round(100.0 * requests / sum(requests) OVER (PARTITION BY project, agent_config), 1) AS pct_of_project_requests,\n  cost_usd, output_tokens\nFROM (\n  SELECT\n    COALESCE(NULLIF(vcs_repository_name, ''), '(no repo)') AS project,\n    model,\n    agent_config,\n    count(*) AS requests,\n    round(sum(cost_usd), 2) AS cost_usd,\n    sum(output_tokens) AS output_tokens\n  FROM \"claude\"\n  WHERE event_name = 'api_request'\n  GROUP BY project, model, agent_config\n)\nORDER BY project, cost_usd DESC",
+              "customQuery": true,
+              "vrlFunctionQuery": "",
+              "fields": {
+                "stream": "claude",
+                "stream_type": "logs",
+                "x": [
+                  {
+                    "label": "project",
+                    "alias": "project",
+                    "column": "project",
+                    "color": null,
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "model",
+                    "alias": "model",
+                    "column": "model",
+                    "color": null,
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "agent_config",
+                    "alias": "agent_config",
+                    "column": "agent_config",
+                    "color": null,
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "y": [
+                  {
+                    "label": "requests",
+                    "alias": "requests",
+                    "column": "requests",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "pct_of_project_requests",
+                    "alias": "pct_of_project_requests",
+                    "column": "pct_of_project_requests",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "cost_usd",
+                    "alias": "cost_usd",
+                    "column": "cost_usd",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "output_tokens",
+                    "alias": "output_tokens",
+                    "column": "output_tokens",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "z": [],
+                "breakdown": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "",
+                "layer_type": "scatter",
+                "weight_fixed": 1,
+                "limit": 0,
+                "min": 0,
+                "max": 100,
+                "time_shift": []
+              }
+            }
+          ],
+          "layout": {
+            "x": 0,
+            "y": 44,
+            "w": 192,
+            "h": 20,
+            "i": 9
+          },
+          "htmlContent": "",
+          "markdownContent": ""
+        },
+        {
+          "id": "Panel_ID3114175",
+          "type": "table",
+          "title": "Codex by client",
+          "description": "Conversations, prompts, tool calls and tokens per client (cli = Codex CLI, app = the ChatGPT/Codex app). The project needs Codex's spans, which OpenObserve doesn't keep.",
+          "config": {
+            "show_legends": true,
+            "legends_position": null,
+            "decimals": 2,
+            "unit": null,
+            "unit_custom": null,
+            "table_dynamic_columns": true,
+            "wrap_table_cells": false
+          },
+          "queryType": "sql",
+          "queries": [
+            {
+              "query": "-- oo: type=logs x=client,last_used_ist y=conversations,prompts,tool_calls,input_tokens,output_tokens\n-- Codex sends no repo field; its only folder is `cwd` on run_sampling_request\n-- spans, which stay in SigNoz (and later the home lab), and an OpenObserve log\n-- query can't read a trace stream. So here: Codex conversations by client\n-- (cli = Codex CLI, originator codex-tui; app = the ChatGPT/Codex app).\nSELECT\n  client,\n  count(*) AS conversations,\n  sum(prompts) AS prompts,\n  sum(tool_calls) AS tool_calls,\n  sum(input_tokens) AS input_tokens,\n  sum(output_tokens) AS output_tokens,\n  to_char(to_timestamp_micros(max(last_ts)) + INTERVAL '330 minutes', '%Y-%m-%d %H:%M') AS last_used_ist\nFROM (\n  SELECT conversation_id,\n    CASE WHEN max(CASE WHEN originator = 'codex-tui' THEN 1 ELSE 0 END) = 1 THEN 'cli' ELSE 'app' END AS client,\n    count(*) FILTER (WHERE event_name = 'codex.user_prompt') AS prompts,\n    count(*) FILTER (WHERE event_name = 'codex.tool_result') AS tool_calls,\n    sum(COALESCE(try_cast(input_token_count AS BIGINT), 0)) AS input_tokens,\n    sum(COALESCE(try_cast(output_token_count AS BIGINT), 0)) AS output_tokens,\n    max(_timestamp) AS last_ts\n  FROM \"codex\"\n  WHERE conversation_id IS NOT NULL AND conversation_id <> ''\n  GROUP BY conversation_id\n)\nGROUP BY client\nORDER BY output_tokens DESC",
+              "customQuery": true,
+              "vrlFunctionQuery": "",
+              "fields": {
+                "stream": "codex",
+                "stream_type": "logs",
+                "x": [
+                  {
+                    "label": "client",
+                    "alias": "client",
+                    "column": "client",
+                    "color": null,
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "last_used_ist",
+                    "alias": "last_used_ist",
+                    "column": "last_used_ist",
+                    "color": null,
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "y": [
+                  {
+                    "label": "conversations",
+                    "alias": "conversations",
+                    "column": "conversations",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "prompts",
+                    "alias": "prompts",
+                    "column": "prompts",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "tool_calls",
+                    "alias": "tool_calls",
+                    "column": "tool_calls",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "input_tokens",
+                    "alias": "input_tokens",
+                    "column": "input_tokens",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "output_tokens",
+                    "alias": "output_tokens",
+                    "column": "output_tokens",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "z": [],
+                "breakdown": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "",
+                "layer_type": "scatter",
+                "weight_fixed": 1,
+                "limit": 0,
+                "min": 0,
+                "max": 100,
+                "time_shift": []
+              }
+            }
+          ],
+          "layout": {
+            "x": 0,
+            "y": 64,
+            "w": 192,
+            "h": 20,
+            "i": 10
+          },
+          "htmlContent": "",
+          "markdownContent": ""
+        }
+      ]
+    },
+    {
+      "tabId": "15da6bf7bafd",
+      "name": "claude vs myclaude",
+      "panels": [
+        {
+          "id": "Panel_ID4112766",
+          "type": "table",
+          "title": "Usage rate by config",
+          "description": "Per active day (IST). api_equiv_usd is Claude Code's cost_usd: what the API would charge, not what the plan bills.",
+          "config": {
+            "show_legends": true,
+            "legends_position": null,
+            "decimals": 2,
+            "unit": null,
+            "unit_custom": null,
+            "table_dynamic_columns": true,
+            "wrap_table_cells": false
+          },
+          "queryType": "sql",
+          "queries": [
+            {
+              "query": "-- oo: type=logs x=agent_config,plan y=active_days,prompts,api_requests,api_equiv_usd,usd_per_active_day,prompts_per_active_day,output_tokens_per_day,usd_per_prompt\nSELECT agent_config, plan, active_days, prompts, api_requests, api_equiv_usd,\n  round(api_equiv_usd / NULLIF(active_days, 0), 2) AS usd_per_active_day,\n  round(1.0 * prompts / NULLIF(active_days, 0), 1) AS prompts_per_active_day,\n  round(1.0 * output_t / NULLIF(active_days, 0)) AS output_tokens_per_day,\n  round(api_equiv_usd / NULLIF(prompts, 0), 2) AS usd_per_prompt\nFROM (\n  SELECT agent_config,\n    max(anthropic_plan) AS plan,\n    count(DISTINCT CASE WHEN event_name = 'api_request'\n      THEN to_char(to_timestamp_micros(_timestamp) + INTERVAL '330 minutes', '%Y-%m-%d') END) AS active_days,\n    count(*) FILTER (WHERE event_name = 'user_prompt') AS prompts,\n    count(*) FILTER (WHERE event_name = 'api_request') AS api_requests,\n    round(sum(CASE WHEN event_name = 'api_request' THEN cost_usd ELSE 0 END), 2) AS api_equiv_usd,\n    sum(CASE WHEN event_name = 'api_request' THEN output_tokens ELSE 0 END) AS output_t\n  FROM \"claude\"\n  WHERE event_name IN ('api_request', 'user_prompt')\n  GROUP BY agent_config\n)\nORDER BY agent_config",
+              "customQuery": true,
+              "vrlFunctionQuery": "",
+              "fields": {
+                "stream": "claude",
+                "stream_type": "logs",
+                "x": [
+                  {
+                    "label": "agent_config",
+                    "alias": "agent_config",
+                    "column": "agent_config",
+                    "color": null,
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "plan",
+                    "alias": "plan",
+                    "column": "plan",
+                    "color": null,
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "y": [
+                  {
+                    "label": "active_days",
+                    "alias": "active_days",
+                    "column": "active_days",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "prompts",
+                    "alias": "prompts",
+                    "column": "prompts",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "api_requests",
+                    "alias": "api_requests",
+                    "column": "api_requests",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "api_equiv_usd",
+                    "alias": "api_equiv_usd",
+                    "column": "api_equiv_usd",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "usd_per_active_day",
+                    "alias": "usd_per_active_day",
+                    "column": "usd_per_active_day",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "prompts_per_active_day",
+                    "alias": "prompts_per_active_day",
+                    "column": "prompts_per_active_day",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "output_tokens_per_day",
+                    "alias": "output_tokens_per_day",
+                    "column": "output_tokens_per_day",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "usd_per_prompt",
+                    "alias": "usd_per_prompt",
+                    "column": "usd_per_prompt",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "z": [],
+                "breakdown": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "",
+                "layer_type": "scatter",
+                "weight_fixed": 1,
+                "limit": 0,
+                "min": 0,
+                "max": 100,
+                "time_shift": []
+              }
+            }
+          ],
+          "layout": {
+            "x": 0,
+            "y": 0,
+            "w": 192,
+            "h": 20,
+            "i": 1
+          },
+          "htmlContent": "",
+          "markdownContent": ""
+        },
+        {
+          "id": "Panel_ID631216",
+          "type": "line",
+          "title": "Output tokens per 5 hours",
+          "description": "Tumbling 5-hour IST blocks: a rough view of the plans' 5-hour usage windows (the real windows start at your first message).",
+          "config": {
+            "show_legends": true,
+            "legends_position": null,
+            "decimals": 2,
+            "unit": null,
+            "unit_custom": null
+          },
+          "queryType": "sql",
+          "queries": [
+            {
+              "query": "-- oo: type=logs x=ts breakdown=agent_config y=value\n-- Tumbling 5-hour blocks aligned to IST midnight (19800 s = +5:30).\nSELECT\n  to_timestamp_micros(((_timestamp + 19800000000) / 18000000000) * 18000000000 - 19800000000) AS ts,\n  agent_config,\n  sum(output_tokens) AS value\nFROM \"claude\"\nWHERE event_name = 'api_request'\nGROUP BY ts, agent_config\nORDER BY ts",
+              "customQuery": true,
+              "vrlFunctionQuery": "",
+              "fields": {
+                "stream": "claude",
+                "stream_type": "logs",
+                "x": [
+                  {
+                    "label": "ts",
+                    "alias": "ts",
+                    "column": "ts",
+                    "color": null,
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "y": [
+                  {
+                    "label": "value",
+                    "alias": "value",
+                    "column": "value",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "z": [],
+                "breakdown": [
+                  {
+                    "label": "agent_config",
+                    "alias": "agent_config",
+                    "column": "agent_config",
+                    "color": null,
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "",
+                "layer_type": "scatter",
+                "weight_fixed": 1,
+                "limit": 0,
+                "min": 0,
+                "max": 100,
+                "time_shift": []
+              }
+            }
+          ],
+          "layout": {
+            "x": 0,
+            "y": 20,
+            "w": 96,
+            "h": 16,
+            "i": 2
+          },
+          "htmlContent": "",
+          "markdownContent": ""
+        },
+        {
+          "id": "Panel_ID1511273",
+          "type": "table",
+          "title": "Cost by hour of day (IST)",
+          "description": "When each config is used.",
+          "config": {
+            "show_legends": true,
+            "legends_position": null,
+            "decimals": 2,
+            "unit": null,
+            "unit_custom": null,
+            "table_dynamic_columns": true,
+            "wrap_table_cells": false
+          },
+          "queryType": "sql",
+          "queries": [
+            {
+              "query": "-- oo: type=logs x=hour_ist y=claude_usd,myclaude_usd,claude_requests,myclaude_requests\nSELECT\n  date_part('hour', to_timestamp_micros(_timestamp) + INTERVAL '330 minutes') AS hour_ist,\n  round(sum(CASE WHEN agent_config = 'claude' THEN cost_usd ELSE 0 END), 2) AS claude_usd,\n  round(sum(CASE WHEN agent_config = 'myclaude' THEN cost_usd ELSE 0 END), 2) AS myclaude_usd,\n  count(*) FILTER (WHERE agent_config = 'claude') AS claude_requests,\n  count(*) FILTER (WHERE agent_config = 'myclaude') AS myclaude_requests\nFROM \"claude\"\nWHERE event_name = 'api_request'\nGROUP BY hour_ist\nORDER BY hour_ist",
+              "customQuery": true,
+              "vrlFunctionQuery": "",
+              "fields": {
+                "stream": "claude",
+                "stream_type": "logs",
+                "x": [
+                  {
+                    "label": "hour_ist",
+                    "alias": "hour_ist",
+                    "column": "hour_ist",
+                    "color": null,
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "y": [
+                  {
+                    "label": "claude_usd",
+                    "alias": "claude_usd",
+                    "column": "claude_usd",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "myclaude_usd",
+                    "alias": "myclaude_usd",
+                    "column": "myclaude_usd",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "claude_requests",
+                    "alias": "claude_requests",
+                    "column": "claude_requests",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "myclaude_requests",
+                    "alias": "myclaude_requests",
+                    "column": "myclaude_requests",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "z": [],
+                "breakdown": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "",
+                "layer_type": "scatter",
+                "weight_fixed": 1,
+                "limit": 0,
+                "min": 0,
+                "max": 100,
+                "time_shift": []
+              }
+            }
+          ],
+          "layout": {
+            "x": 96,
+            "y": 20,
+            "w": 96,
+            "h": 20,
+            "i": 3
+          },
+          "htmlContent": "",
+          "markdownContent": ""
+        },
+        {
+          "id": "Panel_ID9788384",
+          "type": "table",
+          "title": "Rate-limit hits",
+          "description": "Each 'would exceed your rate limit' error, with that config's usage in the 5 hours before it: what the plan allowed. Only requests inside the selected range count: start the range 5 h earlier for exact numbers.",
+          "config": {
+            "show_legends": true,
+            "legends_position": null,
+            "decimals": 2,
+            "unit": null,
+            "unit_custom": null,
+            "table_dynamic_columns": true,
+            "wrap_table_cells": false
+          },
+          "queryType": "sql",
+          "queries": [
+            {
+              "query": "-- oo: type=logs x=hit_at_ist,agent_config,plan,model y=requests_prev_5h,api_equiv_usd_prev_5h,output_tokens_prev_5h\n-- Each rate-limit error with that config's use in the 5 hours before it.\n-- OpenObserve reads only the selected range, so a hit near its start counts\n-- less than 5 hours: widen the range by 5 h for exact numbers.\nWITH hits AS (\n  SELECT _timestamp AS hit_ts, agent_config, anthropic_plan AS plan, model\n  FROM \"claude\"\n  WHERE event_name = 'api_error' AND error LIKE '%rate limit%'\n),\nreqs AS (\n  SELECT _timestamp AS ts, agent_config, cost_usd AS cost, output_tokens\n  FROM \"claude\"\n  WHERE event_name = 'api_request'\n)\nSELECT\n  to_char(to_timestamp_micros(h.hit_ts) + INTERVAL '330 minutes', '%Y-%m-%d %H:%M:%S') AS hit_at_ist,\n  h.agent_config AS agent_config, h.plan AS plan, h.model AS model,\n  count(r.ts) AS requests_prev_5h,\n  round(sum(r.cost), 2) AS api_equiv_usd_prev_5h,\n  sum(r.output_tokens) AS output_tokens_prev_5h\nFROM hits AS h\nLEFT JOIN reqs AS r\n  ON r.agent_config = h.agent_config AND r.ts BETWEEN h.hit_ts - 18000000000 AND h.hit_ts\nGROUP BY h.hit_ts, h.agent_config, h.plan, h.model\nORDER BY h.hit_ts DESC\nLIMIT 30",
+              "customQuery": true,
+              "vrlFunctionQuery": "",
+              "fields": {
+                "stream": "claude",
+                "stream_type": "logs",
+                "x": [
+                  {
+                    "label": "hit_at_ist",
+                    "alias": "hit_at_ist",
+                    "column": "hit_at_ist",
+                    "color": null,
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "agent_config",
+                    "alias": "agent_config",
+                    "column": "agent_config",
+                    "color": null,
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "plan",
+                    "alias": "plan",
+                    "column": "plan",
+                    "color": null,
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "model",
+                    "alias": "model",
+                    "column": "model",
+                    "color": null,
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "y": [
+                  {
+                    "label": "requests_prev_5h",
+                    "alias": "requests_prev_5h",
+                    "column": "requests_prev_5h",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "api_equiv_usd_prev_5h",
+                    "alias": "api_equiv_usd_prev_5h",
+                    "column": "api_equiv_usd_prev_5h",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "output_tokens_prev_5h",
+                    "alias": "output_tokens_prev_5h",
+                    "column": "output_tokens_prev_5h",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "z": [],
+                "breakdown": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "",
+                "layer_type": "scatter",
+                "weight_fixed": 1,
+                "limit": 0,
+                "min": 0,
+                "max": 100,
+                "time_shift": []
+              }
+            }
+          ],
+          "layout": {
+            "x": 0,
+            "y": 40,
+            "w": 192,
+            "h": 20,
+            "i": 4
+          },
+          "htmlContent": "",
+          "markdownContent": ""
+        }
+      ]
+    },
+    {
+      "tabId": "b33975892503",
+      "name": "Tokens",
+      "panels": [
+        {
+          "id": "Panel_ID1475444",
+          "type": "line",
+          "title": "Claude tokens by type",
+          "description": "claude_code.token.usage by type and agent.config.",
+          "config": {
+            "show_legends": true,
+            "legends_position": null,
+            "decimals": 2,
+            "unit": null,
+            "unit_custom": null
+          },
+          "queryType": "sql",
+          "queries": [
+            {
+              "query": "-- oo: type=metrics x=ts breakdown=series y=value\n-- claude_code.token.usage (delta sums) by type and config.\nSELECT histogram(_timestamp) AS ts, concat(type, ' · ', agent_config) AS series, sum(value) AS value\nFROM \"claude_code_token_usage\"\nGROUP BY ts, series\nORDER BY ts",
+              "customQuery": true,
+              "vrlFunctionQuery": "",
+              "fields": {
+                "stream": "claude_code_token_usage",
+                "stream_type": "metrics",
+                "x": [
+                  {
+                    "label": "ts",
+                    "alias": "ts",
+                    "column": "ts",
+                    "color": null,
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "y": [
+                  {
+                    "label": "value",
+                    "alias": "value",
+                    "column": "value",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "z": [],
+                "breakdown": [
+                  {
+                    "label": "series",
+                    "alias": "series",
+                    "column": "series",
+                    "color": null,
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "",
+                "layer_type": "scatter",
+                "weight_fixed": 1,
+                "limit": 0,
+                "min": 0,
+                "max": 100,
+                "time_shift": []
+              }
+            }
+          ],
+          "layout": {
+            "x": 0,
+            "y": 0,
+            "w": 96,
+            "h": 16,
+            "i": 1
+          },
+          "htmlContent": "",
+          "markdownContent": ""
+        },
+        {
+          "id": "Panel_ID8521361",
+          "type": "line",
+          "title": "Codex tokens by type",
+          "description": "Codex tokens by type and model.",
+          "config": {
+            "show_legends": true,
+            "legends_position": null,
+            "decimals": 2,
+            "unit": null,
+            "unit_custom": null
+          },
+          "queryType": "sql",
+          "queries": [
+            {
+              "query": "-- oo: type=logs x=ts breakdown=series y=value\n-- Codex tokens per interval by type and model, from response.completed events\n-- (the same numbers as its codex.turn.token_usage metric; input includes cached).\nSELECT ts, series, sum(t) AS value FROM (\n  SELECT histogram(_timestamp) AS ts, concat('input · ', model) AS series, sum(COALESCE(try_cast(input_token_count AS BIGINT), 0)) AS t\n  FROM \"codex\" WHERE event_name = 'codex.sse_event' AND event_kind = 'response.completed' GROUP BY ts, series\n  UNION ALL\n  SELECT histogram(_timestamp) AS ts, concat('cached · ', model) AS series, sum(COALESCE(cached_token_count, 0)) AS t\n  FROM \"codex\" WHERE event_name = 'codex.sse_event' AND event_kind = 'response.completed' GROUP BY ts, series\n  UNION ALL\n  SELECT histogram(_timestamp) AS ts, concat('output · ', model) AS series, sum(COALESCE(try_cast(output_token_count AS BIGINT), 0)) AS t\n  FROM \"codex\" WHERE event_name = 'codex.sse_event' AND event_kind = 'response.completed' GROUP BY ts, series\n  UNION ALL\n  SELECT histogram(_timestamp) AS ts, concat('reasoning · ', model) AS series, sum(COALESCE(reasoning_token_count, 0)) AS t\n  FROM \"codex\" WHERE event_name = 'codex.sse_event' AND event_kind = 'response.completed' GROUP BY ts, series\n)\nGROUP BY ts, series\nORDER BY ts",
+              "customQuery": true,
+              "vrlFunctionQuery": "",
+              "fields": {
+                "stream": "codex",
+                "stream_type": "logs",
+                "x": [
+                  {
+                    "label": "ts",
+                    "alias": "ts",
+                    "column": "ts",
+                    "color": null,
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "y": [
+                  {
+                    "label": "value",
+                    "alias": "value",
+                    "column": "value",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "z": [],
+                "breakdown": [
+                  {
+                    "label": "series",
+                    "alias": "series",
+                    "column": "series",
+                    "color": null,
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "",
+                "layer_type": "scatter",
+                "weight_fixed": 1,
+                "limit": 0,
+                "min": 0,
+                "max": 100,
+                "time_shift": []
+              }
+            }
+          ],
+          "layout": {
+            "x": 96,
+            "y": 0,
+            "w": 96,
+            "h": 16,
+            "i": 2
+          },
+          "htmlContent": "",
+          "markdownContent": ""
+        },
+        {
+          "id": "Panel_ID8591740",
+          "type": "table",
+          "title": "Prompt cache by config",
+          "description": "cache_hit_pct = cache reads / all input. A drop means something keeps breaking the cache.",
+          "config": {
+            "show_legends": true,
+            "legends_position": null,
+            "decimals": 2,
+            "unit": null,
+            "unit_custom": null,
+            "table_dynamic_columns": true,
+            "wrap_table_cells": false
+          },
+          "queryType": "sql",
+          "queries": [
+            {
+              "query": "-- oo: type=logs x=agent_config y=cache_read,uncached_input,output,cache_hit_pct\nSELECT agent_config, cache_read, uncached_input, output,\n  round(100.0 * cache_read / NULLIF(cache_read + uncached_input, 0), 1) AS cache_hit_pct\nFROM (\n  SELECT agent_config,\n    sum(COALESCE(cache_read_tokens, 0)) AS cache_read,\n    sum(COALESCE(input_tokens, 0) + COALESCE(cache_creation_tokens, 0)) AS uncached_input,\n    sum(COALESCE(output_tokens, 0)) AS output\n  FROM \"claude\"\n  WHERE event_name = 'api_request'\n  GROUP BY agent_config\n)",
+              "customQuery": true,
+              "vrlFunctionQuery": "",
+              "fields": {
+                "stream": "claude",
+                "stream_type": "logs",
+                "x": [
+                  {
+                    "label": "agent_config",
+                    "alias": "agent_config",
+                    "column": "agent_config",
+                    "color": null,
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "y": [
+                  {
+                    "label": "cache_read",
+                    "alias": "cache_read",
+                    "column": "cache_read",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "uncached_input",
+                    "alias": "uncached_input",
+                    "column": "uncached_input",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "output",
+                    "alias": "output",
+                    "column": "output",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "cache_hit_pct",
+                    "alias": "cache_hit_pct",
+                    "column": "cache_hit_pct",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "z": [],
+                "breakdown": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "",
+                "layer_type": "scatter",
+                "weight_fixed": 1,
+                "limit": 0,
+                "min": 0,
+                "max": 100,
+                "time_shift": []
+              }
+            }
+          ],
+          "layout": {
+            "x": 0,
+            "y": 16,
+            "w": 192,
+            "h": 20,
+            "i": 3
+          },
+          "htmlContent": "",
+          "markdownContent": ""
+        }
+      ]
+    },
+    {
+      "tabId": "314e3b8e503a",
+      "name": "Work",
+      "panels": [
+        {
+          "id": "Panel_ID3766476",
+          "type": "line",
+          "title": "Active time",
+          "description": "claude_code.active_time.total: user = you typing, cli = Claude working.",
+          "config": {
+            "show_legends": true,
+            "legends_position": null,
+            "decimals": 2,
+            "unit": "seconds",
+            "unit_custom": null
+          },
+          "queryType": "sql",
+          "queries": [
+            {
+              "query": "-- oo: type=metrics x=ts breakdown=series y=value\n-- claude_code.active_time.total (seconds, delta): user = you typing, cli = Claude working.\nSELECT histogram(_timestamp) AS ts, concat(agent_config, ' · ', type) AS series, sum(value) AS value\nFROM \"claude_code_active_time_total\"\nGROUP BY ts, series\nORDER BY ts",
+              "customQuery": true,
+              "vrlFunctionQuery": "",
+              "fields": {
+                "stream": "claude_code_active_time_total",
+                "stream_type": "metrics",
+                "x": [
+                  {
+                    "label": "ts",
+                    "alias": "ts",
+                    "column": "ts",
+                    "color": null,
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "y": [
+                  {
+                    "label": "value",
+                    "alias": "value",
+                    "column": "value",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "z": [],
+                "breakdown": [
+                  {
+                    "label": "series",
+                    "alias": "series",
+                    "column": "series",
+                    "color": null,
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "",
+                "layer_type": "scatter",
+                "weight_fixed": 1,
+                "limit": 0,
+                "min": 0,
+                "max": 100,
+                "time_shift": []
+              }
+            }
+          ],
+          "layout": {
+            "x": 0,
+            "y": 0,
+            "w": 192,
+            "h": 16,
+            "i": 1
+          },
+          "htmlContent": "",
+          "markdownContent": ""
+        },
+        {
+          "id": "Panel_ID4700482",
+          "type": "table",
+          "title": "API latency by model",
+          "description": "p50/p95 request duration and time to first token (ms).",
+          "config": {
+            "show_legends": true,
+            "legends_position": null,
+            "decimals": 2,
+            "unit": null,
+            "unit_custom": null,
+            "table_dynamic_columns": true,
+            "wrap_table_cells": false
+          },
+          "queryType": "sql",
+          "queries": [
+            {
+              "query": "-- oo: type=logs x=model y=requests,p50_ms,p95_ms,p50_ttft_ms,p95_ttft_ms\n-- duration_ms is stored as text (tool_result sends it as a string), so it's cast.\nSELECT\n  model,\n  count(*) AS requests,\n  round(approx_percentile_cont(try_cast(duration_ms AS DOUBLE), 0.5)) AS p50_ms,\n  round(approx_percentile_cont(try_cast(duration_ms AS DOUBLE), 0.95)) AS p95_ms,\n  round(approx_percentile_cont(CAST(ttft_ms AS DOUBLE), 0.5)) AS p50_ttft_ms,\n  round(approx_percentile_cont(CAST(ttft_ms AS DOUBLE), 0.95)) AS p95_ttft_ms\nFROM \"claude\"\nWHERE event_name = 'api_request'\nGROUP BY model\nORDER BY requests DESC",
+              "customQuery": true,
+              "vrlFunctionQuery": "",
+              "fields": {
+                "stream": "claude",
+                "stream_type": "logs",
+                "x": [
+                  {
+                    "label": "model",
+                    "alias": "model",
+                    "column": "model",
+                    "color": null,
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "y": [
+                  {
+                    "label": "requests",
+                    "alias": "requests",
+                    "column": "requests",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "p50_ms",
+                    "alias": "p50_ms",
+                    "column": "p50_ms",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "p95_ms",
+                    "alias": "p95_ms",
+                    "column": "p95_ms",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "p50_ttft_ms",
+                    "alias": "p50_ttft_ms",
+                    "column": "p50_ttft_ms",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "p95_ttft_ms",
+                    "alias": "p95_ttft_ms",
+                    "column": "p95_ttft_ms",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "z": [],
+                "breakdown": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "",
+                "layer_type": "scatter",
+                "weight_fixed": 1,
+                "limit": 0,
+                "min": 0,
+                "max": 100,
+                "time_shift": []
+              }
+            }
+          ],
+          "layout": {
+            "x": 0,
+            "y": 16,
+            "w": 192,
+            "h": 20,
+            "i": 2
+          },
+          "htmlContent": "",
+          "markdownContent": ""
+        }
+      ]
+    },
+    {
+      "tabId": "c1b058f83ef7",
+      "name": "Antigravity",
+      "panels": [
+        {
+          "id": "Panel_ID1601272",
+          "type": "table",
+          "title": "Antigravity by model",
+          "description": "Model calls and tokens from antigravity.gen_ai.usage events (agy sends no metrics, and no cost). Models are Antigravity's own IDs. ttft = time to first token.",
+          "config": {
+            "show_legends": true,
+            "legends_position": null,
+            "decimals": 2,
+            "unit": null,
+            "unit_custom": null,
+            "table_dynamic_columns": true,
+            "wrap_table_cells": false
+          },
+          "queryType": "sql",
+          "queries": [
+            {
+              "query": "-- oo: type=logs x=model y=calls,failed,input_tokens,cache_read_tokens,output_tokens,thinking_tokens,p50_ttft_ms,p95_ttft_ms\n-- Antigravity CLI model calls and tokens (antigravity.gen_ai.usage; agy sends no\n-- metrics and no cost). Models are Antigravity's own IDs.\nSELECT\n  gen_ai_request_model AS model,\n  count(*) AS calls,\n  count(*) FILTER (WHERE error_type IS NOT NULL AND error_type <> '') AS failed,\n  sum(gen_ai_usage_input_tokens) AS input_tokens,\n  sum(gen_ai_usage_cache_read_input_tokens) AS cache_read_tokens,\n  sum(gen_ai_usage_output_tokens) AS output_tokens,\n  sum(antigravity_usage_thinking_output_tokens) AS thinking_tokens,\n  COALESCE(round(approx_percentile_cont(CASE WHEN gen_ai_server_time_to_first_token_ms > 0 THEN CAST(gen_ai_server_time_to_first_token_ms AS DOUBLE) END, 0.5)), 0) AS p50_ttft_ms,\n  COALESCE(round(approx_percentile_cont(CASE WHEN gen_ai_server_time_to_first_token_ms > 0 THEN CAST(gen_ai_server_time_to_first_token_ms AS DOUBLE) END, 0.95)), 0) AS p95_ttft_ms\nFROM \"antigravity\"\nWHERE event_name = 'antigravity.gen_ai.usage'\nGROUP BY model\nORDER BY output_tokens DESC, calls DESC",
+              "customQuery": true,
+              "vrlFunctionQuery": "",
+              "fields": {
+                "stream": "antigravity",
+                "stream_type": "logs",
+                "x": [
+                  {
+                    "label": "model",
+                    "alias": "model",
+                    "column": "model",
+                    "color": null,
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "y": [
+                  {
+                    "label": "calls",
+                    "alias": "calls",
+                    "column": "calls",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "failed",
+                    "alias": "failed",
+                    "column": "failed",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "input_tokens",
+                    "alias": "input_tokens",
+                    "column": "input_tokens",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "cache_read_tokens",
+                    "alias": "cache_read_tokens",
+                    "column": "cache_read_tokens",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "output_tokens",
+                    "alias": "output_tokens",
+                    "column": "output_tokens",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "thinking_tokens",
+                    "alias": "thinking_tokens",
+                    "column": "thinking_tokens",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "p50_ttft_ms",
+                    "alias": "p50_ttft_ms",
+                    "column": "p50_ttft_ms",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "p95_ttft_ms",
+                    "alias": "p95_ttft_ms",
+                    "column": "p95_ttft_ms",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "z": [],
+                "breakdown": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "",
+                "layer_type": "scatter",
+                "weight_fixed": 1,
+                "limit": 0,
+                "min": 0,
+                "max": 100,
+                "time_shift": []
+              }
+            }
+          ],
+          "layout": {
+            "x": 0,
+            "y": 0,
+            "w": 192,
+            "h": 20,
+            "i": 1
+          },
+          "htmlContent": "",
+          "markdownContent": ""
+        },
+        {
+          "id": "Panel_ID2528717",
+          "type": "stacked",
+          "title": "Antigravity tokens per day",
+          "description": "Per IST day: input, cache_read, output and thinking tokens.",
+          "config": {
+            "show_legends": true,
+            "legends_position": null,
+            "decimals": 2,
+            "unit": null,
+            "unit_custom": null
+          },
+          "queryType": "sql",
+          "queries": [
+            {
+              "query": "-- oo: type=logs x=day breakdown=type y=value\nSELECT day, type, sum(t) AS value FROM (\n  SELECT to_char(to_timestamp_micros(_timestamp) + INTERVAL '330 minutes', '%Y-%m-%d') AS day, 'input' AS type, sum(gen_ai_usage_input_tokens) AS t\n  FROM \"antigravity\" WHERE event_name = 'antigravity.gen_ai.usage' GROUP BY day\n  UNION ALL\n  SELECT to_char(to_timestamp_micros(_timestamp) + INTERVAL '330 minutes', '%Y-%m-%d') AS day, 'cache_read' AS type, sum(gen_ai_usage_cache_read_input_tokens) AS t\n  FROM \"antigravity\" WHERE event_name = 'antigravity.gen_ai.usage' GROUP BY day\n  UNION ALL\n  SELECT to_char(to_timestamp_micros(_timestamp) + INTERVAL '330 minutes', '%Y-%m-%d') AS day, 'output' AS type, sum(gen_ai_usage_output_tokens) AS t\n  FROM \"antigravity\" WHERE event_name = 'antigravity.gen_ai.usage' GROUP BY day\n  UNION ALL\n  SELECT to_char(to_timestamp_micros(_timestamp) + INTERVAL '330 minutes', '%Y-%m-%d') AS day, 'thinking' AS type, sum(antigravity_usage_thinking_output_tokens) AS t\n  FROM \"antigravity\" WHERE event_name = 'antigravity.gen_ai.usage' GROUP BY day\n)\nGROUP BY day, type\nORDER BY day",
+              "customQuery": true,
+              "vrlFunctionQuery": "",
+              "fields": {
+                "stream": "antigravity",
+                "stream_type": "logs",
+                "x": [
+                  {
+                    "label": "day",
+                    "alias": "day",
+                    "column": "day",
+                    "color": null,
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "y": [
+                  {
+                    "label": "value",
+                    "alias": "value",
+                    "column": "value",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "z": [],
+                "breakdown": [
+                  {
+                    "label": "type",
+                    "alias": "type",
+                    "column": "type",
+                    "color": null,
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "",
+                "layer_type": "scatter",
+                "weight_fixed": 1,
+                "limit": 0,
+                "min": 0,
+                "max": 100,
+                "time_shift": []
+              }
+            }
+          ],
+          "layout": {
+            "x": 0,
+            "y": 20,
+            "w": 96,
+            "h": 16,
+            "i": 2
+          },
+          "htmlContent": "",
+          "markdownContent": ""
+        },
+        {
+          "id": "Panel_ID3208888",
+          "type": "table",
+          "title": "Antigravity steps",
+          "description": "Agent steps (antigravity.step.completed): count, not finished, p50/p95 duration (ms).",
+          "config": {
+            "show_legends": true,
+            "legends_position": null,
+            "decimals": 2,
+            "unit": null,
+            "unit_custom": null,
+            "table_dynamic_columns": true,
+            "wrap_table_cells": false
+          },
+          "queryType": "sql",
+          "queries": [
+            {
+              "query": "-- oo: type=logs x=step y=steps,not_done,p50_ms,p95_ms\nSELECT\n  regexp_replace(antigravity_step_type, '^CORTEX_STEP_TYPE_', '') AS step,\n  count(*) AS steps,\n  count(*) FILTER (WHERE antigravity_step_status <> 'CORTEX_STEP_STATUS_DONE') AS not_done,\n  round(approx_percentile_cont(CAST(antigravity_duration_ms AS DOUBLE), 0.5)) AS p50_ms,\n  round(approx_percentile_cont(CAST(antigravity_duration_ms AS DOUBLE), 0.95)) AS p95_ms\nFROM \"antigravity\"\nWHERE event_name = 'antigravity.step.completed'\nGROUP BY step\nORDER BY steps DESC\nLIMIT 25",
+              "customQuery": true,
+              "vrlFunctionQuery": "",
+              "fields": {
+                "stream": "antigravity",
+                "stream_type": "logs",
+                "x": [
+                  {
+                    "label": "step",
+                    "alias": "step",
+                    "column": "step",
+                    "color": null,
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "y": [
+                  {
+                    "label": "steps",
+                    "alias": "steps",
+                    "column": "steps",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "not_done",
+                    "alias": "not_done",
+                    "column": "not_done",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "p50_ms",
+                    "alias": "p50_ms",
+                    "column": "p50_ms",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "p95_ms",
+                    "alias": "p95_ms",
+                    "column": "p95_ms",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "z": [],
+                "breakdown": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "",
+                "layer_type": "scatter",
+                "weight_fixed": 1,
+                "limit": 0,
+                "min": 0,
+                "max": 100,
+                "time_shift": []
+              }
+            }
+          ],
+          "layout": {
+            "x": 96,
+            "y": 20,
+            "w": 96,
+            "h": 20,
+            "i": 3
+          },
+          "htmlContent": "",
+          "markdownContent": ""
+        },
+        {
+          "id": "Panel_ID4615814",
+          "type": "table",
+          "title": "Antigravity tools",
+          "description": "Tool calls (antigravity.tool.execution): count, not finished, p50/p95 duration (ms), conversations.",
+          "config": {
+            "show_legends": true,
+            "legends_position": null,
+            "decimals": 2,
+            "unit": null,
+            "unit_custom": null,
+            "table_dynamic_columns": true,
+            "wrap_table_cells": false
+          },
+          "queryType": "sql",
+          "queries": [
+            {
+              "query": "-- oo: type=logs x=tool y=calls,not_done,p50_ms,p95_ms,conversations\nSELECT\n  gen_ai_tool_name AS tool,\n  count(*) AS calls,\n  count(*) FILTER (WHERE antigravity_step_status <> 'CORTEX_STEP_STATUS_DONE') AS not_done,\n  round(approx_percentile_cont(CAST(antigravity_duration_ms AS DOUBLE), 0.5)) AS p50_ms,\n  round(approx_percentile_cont(CAST(antigravity_duration_ms AS DOUBLE), 0.95)) AS p95_ms,\n  count(DISTINCT gen_ai_conversation_id) AS conversations\nFROM \"antigravity\"\nWHERE event_name = 'antigravity.tool.execution'\nGROUP BY tool\nORDER BY calls DESC\nLIMIT 25",
+              "customQuery": true,
+              "vrlFunctionQuery": "",
+              "fields": {
+                "stream": "antigravity",
+                "stream_type": "logs",
+                "x": [
+                  {
+                    "label": "tool",
+                    "alias": "tool",
+                    "column": "tool",
+                    "color": null,
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "y": [
+                  {
+                    "label": "calls",
+                    "alias": "calls",
+                    "column": "calls",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "not_done",
+                    "alias": "not_done",
+                    "column": "not_done",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "p50_ms",
+                    "alias": "p50_ms",
+                    "column": "p50_ms",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "p95_ms",
+                    "alias": "p95_ms",
+                    "column": "p95_ms",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "conversations",
+                    "alias": "conversations",
+                    "column": "conversations",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "z": [],
+                "breakdown": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "",
+                "layer_type": "scatter",
+                "weight_fixed": 1,
+                "limit": 0,
+                "min": 0,
+                "max": 100,
+                "time_shift": []
+              }
+            }
+          ],
+          "layout": {
+            "x": 0,
+            "y": 40,
+            "w": 96,
+            "h": 20,
+            "i": 4
+          },
+          "htmlContent": "",
+          "markdownContent": ""
+        },
+        {
+          "id": "Panel_ID7879991",
+          "type": "table",
+          "title": "Antigravity errors",
+          "description": "CLI errors (e.g. an MCP server that failed to start) and failed model calls (e.g. quota reached).",
+          "config": {
+            "show_legends": true,
+            "legends_position": null,
+            "decimals": 2,
+            "unit": null,
+            "unit_custom": null,
+            "table_dynamic_columns": true,
+            "wrap_table_cells": false
+          },
+          "queryType": "sql",
+          "queries": [
+            {
+              "query": "-- oo: type=logs x=kind,error,retry_reason,last_seen_ist y=errors\nSELECT\n  CASE WHEN event_name = 'antigravity.gen_ai.usage' THEN 'model call' ELSE 'cli' END AS kind,\n  error_type AS error,\n  NULLIF(antigravity_retry_reason, '') AS retry_reason,\n  count(*) AS errors,\n  to_char(to_timestamp_micros(max(_timestamp)) + INTERVAL '330 minutes', '%Y-%m-%d %H:%M') AS last_seen_ist\nFROM \"antigravity\"\nWHERE error_type IS NOT NULL AND error_type <> ''\n  AND event_name IN ('antigravity.error', 'antigravity.gen_ai.usage')\nGROUP BY kind, error, retry_reason\nORDER BY errors DESC",
+              "customQuery": true,
+              "vrlFunctionQuery": "",
+              "fields": {
+                "stream": "antigravity",
+                "stream_type": "logs",
+                "x": [
+                  {
+                    "label": "kind",
+                    "alias": "kind",
+                    "column": "kind",
+                    "color": null,
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "error",
+                    "alias": "error",
+                    "column": "error",
+                    "color": null,
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "retry_reason",
+                    "alias": "retry_reason",
+                    "column": "retry_reason",
+                    "color": null,
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "last_seen_ist",
+                    "alias": "last_seen_ist",
+                    "column": "last_seen_ist",
+                    "color": null,
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "y": [
+                  {
+                    "label": "errors",
+                    "alias": "errors",
+                    "column": "errors",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "z": [],
+                "breakdown": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "",
+                "layer_type": "scatter",
+                "weight_fixed": 1,
+                "limit": 0,
+                "min": 0,
+                "max": 100,
+                "time_shift": []
+              }
+            }
+          ],
+          "layout": {
+            "x": 96,
+            "y": 40,
+            "w": 96,
+            "h": 20,
+            "i": 5
+          },
+          "htmlContent": "",
+          "markdownContent": ""
+        }
+      ]
+    },
+    {
+      "tabId": "faff90d042bb",
+      "name": "Cursor",
+      "panels": [
+        {
+          "id": "Panel_ID7368798",
+          "type": "table",
+          "title": "Cursor by model",
+          "description": "Agent turns from Cursor's stop hook (DotFiles/config/cursor/otel-hook.sh): turns, errors, aborted, tokens, Cursor's list-price estimate and what it says it charged. No cost columns: the hook has never received Cursor's cost estimate.",
+          "config": {
+            "show_legends": true,
+            "legends_position": null,
+            "decimals": 2,
+            "unit": null,
+            "unit_custom": null,
+            "table_dynamic_columns": true,
+            "wrap_table_cells": false
+          },
+          "queryType": "sql",
+          "queries": [
+            {
+              "query": "-- oo: type=logs x=model y=turns,errors,aborted,input_tokens,cache_read_tokens,output_tokens\n-- Cursor agent turns (cursor.stop from DotFiles/config/cursor/otel-hook.sh). The\n-- hook has never received Cursor's cost estimate, so there are no cost columns.\nSELECT\n  model,\n  count(*) AS turns,\n  count(*) FILTER (WHERE status = 'error') AS errors,\n  count(*) FILTER (WHERE status = 'aborted') AS aborted,\n  sum(input_tokens) AS input_tokens,\n  sum(cache_read_tokens) AS cache_read_tokens,\n  sum(output_tokens) AS output_tokens\nFROM \"cursor\"\nWHERE event_name = 'cursor.stop'\nGROUP BY model\nORDER BY turns DESC",
+              "customQuery": true,
+              "vrlFunctionQuery": "",
+              "fields": {
+                "stream": "cursor",
+                "stream_type": "logs",
+                "x": [
+                  {
+                    "label": "model",
+                    "alias": "model",
+                    "column": "model",
+                    "color": null,
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "y": [
+                  {
+                    "label": "turns",
+                    "alias": "turns",
+                    "column": "turns",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "errors",
+                    "alias": "errors",
+                    "column": "errors",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "aborted",
+                    "alias": "aborted",
+                    "column": "aborted",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "input_tokens",
+                    "alias": "input_tokens",
+                    "column": "input_tokens",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "cache_read_tokens",
+                    "alias": "cache_read_tokens",
+                    "column": "cache_read_tokens",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "output_tokens",
+                    "alias": "output_tokens",
+                    "column": "output_tokens",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "z": [],
+                "breakdown": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "",
+                "layer_type": "scatter",
+                "weight_fixed": 1,
+                "limit": 0,
+                "min": 0,
+                "max": 100,
+                "time_shift": []
+              }
+            }
+          ],
+          "layout": {
+            "x": 0,
+            "y": 0,
+            "w": 192,
+            "h": 20,
+            "i": 1
+          },
+          "htmlContent": "",
+          "markdownContent": ""
+        },
+        {
+          "id": "Panel_ID2474991",
+          "type": "table",
+          "title": "Cursor by project",
+          "description": "Per workspace folder: prompts, conversations, agent turns, tool calls (shell, MCP, file edits), output tokens.",
+          "config": {
+            "show_legends": true,
+            "legends_position": null,
+            "decimals": 2,
+            "unit": null,
+            "unit_custom": null,
+            "table_dynamic_columns": true,
+            "wrap_table_cells": false
+          },
+          "queryType": "sql",
+          "queries": [
+            {
+              "query": "-- oo: type=logs x=workspace,last_used_ist y=prompts,conversations,turns,tool_calls,output_tokens\n-- (Aliases never reuse a column name: OpenObserve fails the whole query on\n-- GROUP BY with \"Search SQL execute error\".)\nSELECT\n  COALESCE(NULLIF(project, ''), '(no folder)') AS workspace,\n  count(*) FILTER (WHERE event_name = 'cursor.beforeSubmitPrompt') AS prompts,\n  count(DISTINCT conversation_id) FILTER (WHERE event_name = 'cursor.beforeSubmitPrompt') AS conversations,\n  count(*) FILTER (WHERE event_name = 'cursor.stop') AS turns,\n  count(*) FILTER (WHERE event_name IN ('cursor.afterShellExecution', 'cursor.afterMCPExecution', 'cursor.afterFileEdit')) AS tool_calls,\n  sum(CASE WHEN event_name = 'cursor.stop' THEN output_tokens ELSE 0 END) AS output_tokens,\n  to_char(to_timestamp_micros(max(_timestamp)) + INTERVAL '330 minutes', '%Y-%m-%d %H:%M') AS last_used_ist\nFROM \"cursor\"\nGROUP BY workspace\nORDER BY prompts DESC, turns DESC",
+              "customQuery": true,
+              "vrlFunctionQuery": "",
+              "fields": {
+                "stream": "cursor",
+                "stream_type": "logs",
+                "x": [
+                  {
+                    "label": "workspace",
+                    "alias": "workspace",
+                    "column": "workspace",
+                    "color": null,
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "last_used_ist",
+                    "alias": "last_used_ist",
+                    "column": "last_used_ist",
+                    "color": null,
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "y": [
+                  {
+                    "label": "prompts",
+                    "alias": "prompts",
+                    "column": "prompts",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "conversations",
+                    "alias": "conversations",
+                    "column": "conversations",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "turns",
+                    "alias": "turns",
+                    "column": "turns",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "tool_calls",
+                    "alias": "tool_calls",
+                    "column": "tool_calls",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  },
+                  {
+                    "label": "output_tokens",
+                    "alias": "output_tokens",
+                    "column": "output_tokens",
+                    "color": "#5960b2",
+                    "type": "custom",
+                    "functionName": null,
+                    "args": []
+                  }
+                ],
+                "z": [],
+                "breakdown": [],
+                "filter": {
+                  "filterType": "group",
+                  "logicalOperator": "AND",
+                  "conditions": []
+                }
+              },
+              "config": {
+                "promql_legend": "",
+                "layer_type": "scatter",
+                "weight_fixed": 1,
+                "limit": 0,
+                "min": 0,
+                "max": 100,
+                "time_shift": []
+              }
+            }
+          ],
+          "layout": {
+            "x": 0,
+            "y": 20,
+            "w": 192,
+            "h": 20,
+            "i": 2
+          },
+          "htmlContent": "",
+          "markdownContent": ""
+        }
+      ]
+    }
+  ],
+  "variables": {
+    "list": [],
+    "showDynamicFilters": true
+  },
+  "defaultDatetimeDuration": {
+    "type": "relative",
+    "relativeTimePeriod": "7d",
+    "startTime": 0,
+    "endTime": 0
+  }
+}

@@ -113,16 +113,54 @@ named **`value`**, and optional label columns (one line per label value).
 
 ## Ready-made: the three dashboards
 
-`DotFiles/config/signoz/dashboards/` holds three generated dashboards, built
-from the tested queries in `sql/` by `build.mjs`:
+`DotFiles/config/dashboards/` holds three dashboards, generated for each
+backend by `build.mjs` from one backend-neutral panel list:
 - `ai-usage.json`: spend, tokens, cache, prompts, active time, API latency.
 - `ai-tools.json`: Claude Code and Codex tools, MCP calls, approvals.
 - `toolshelf.json`: runs, failures, time per phase, blocked commands.
 
-Import each one: **Dashboards → New dashboard → Import JSON → Upload JSON
-file**. To change a panel, edit `build.mjs` or a `.sql` file, run `node
-build.mjs`, and re-import. The rest of this guide explains how those panels
-work, so you can build or change your own.
+Each panel names one query, written once per backend: `sql/signoz/<name>.sql`
+(ClickHouse; SigNoz's builder for a few metrics and trace panels) and
+`sql/openobserve/<name>.sql` (DataFusion). The output goes to `signoz/` and
+`openobserve/`. To change a panel, edit `build.mjs` or the `.sql` files, run
+`node build.mjs` (through toolshelf, tool `node`), and re-import:
+- **SigNoz:** Dashboards → New dashboard → Import JSON → Upload JSON file.
+- **OpenObserve:** an agent pushes it with toolshelf `telemetry_config put`
+  (`definition_file`), which updates the dashboard with the same title. By
+  hand: Dashboards → Import.
+
+The rest of this guide explains how the SigNoz panels work, so you can build
+or change your own.
+
+### OpenObserve queries
+
+Each `sql/openobserve/*.sql` starts with a line the builder reads:
+`-- oo: type=logs x=day breakdown=agent y=value`. It gives the stream type,
+the x column(s), an optional series column and the value column(s). Tables
+show every returned column. The queries were checked against SigNoz on the
+same 30 days: usage by agent, prompts and toolshelf runs match exactly;
+percentiles differ slightly (both are estimates). What's different:
+- **One stream per agent.** A query that spans agents is a `UNION ALL` of
+  each stream's own events (`usage_by_agent`, `prompts_per_day` …).
+- **Days in IST:** `to_char(to_timestamp_micros(_timestamp) + INTERVAL '330
+  minutes', '%Y-%m-%d')`, a text label, so the chart can't shift it again.
+  Time-series panels use `histogram(_timestamp)`, which the UI shows in local
+  time.
+- **The time range applies to every stream read.** "Cost today" counts only
+  inside the range, and "Rate-limit hits" sees requests inside the range only.
+- **An alias never reuses a column name:** `agent_config AS source` fails the
+  whole query with "Search SQL execute error", because `claude` has its own
+  `source`. So does a column the stream has never received ("unknown field"):
+  the Cursor panels have no cost columns (its hook never got an estimate), and
+  "Blocked commands" reads the rule from the event text.
+- **Codex by client** replaces "Codex by project": the folder is only on
+  Codex's spans, which stay in SigNoz.
+- **Text numbers are cast:** Claude's `duration_ms` and Codex's
+  `*_token_count` are stored as text (`try_cast(… AS DOUBLE)`).
+
+Building them uncovered a bug in the SigNoz "Tool approvals" panel: Claude
+Code fills `decision` and `source`, not `decision_type`/`decision_source`, so
+those two columns had always been empty. Both versions now use the right ones.
 
 ## 2. Start with the built-in AI dashboard
 
@@ -579,7 +617,7 @@ volume) doesn't lose it:
 - **Saving:** dashboards are stored as JSON in SigNoz's Postgres (table
   `dashboard`, column `data`, schema v6). An agent can read it out with
   `docker exec signoz-metastore-postgres-0 psql … -c "select data from
-  dashboard"` and save it as `DotFiles/config/signoz/dashboards/ai-usage.json`,
+  dashboard"` and save it as `DotFiles/config/dashboards/signoz/ai-usage.json`,
   so you don't need to find the UI's export menu.
 - **Restoring:** **New dashboard → Import JSON** (next to *From a template*).
 - **Alerts:** these are rules in the same database. Their definitions are

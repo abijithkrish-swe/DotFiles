@@ -1,8 +1,8 @@
 SELECT
   attributes_string['tool_name'] AS tool,
   resources_string['agent.config'] AS agent_config,
-  attributes_string['decision_type'] AS decision,
-  attributes_string['decision_source'] AS decided_by,
+  attributes_string['decision'] AS decision,
+  attributes_string['source'] AS decided_by,
   count() AS times
 FROM signoz_logs.distributed_logs_v2
 WHERE timestamp BETWEEN {{.start_timestamp_nano}} AND {{.end_timestamp_nano}}
