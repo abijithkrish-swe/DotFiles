@@ -16,6 +16,10 @@ OpenObserve: native, started by launchd at login (64-openobserve.zsh)
                  agents use telemetry_query / _schema / _config through toolshelf
                  (queries; read and write dashboards and alerts; never delete)
   oo_uninstall   remove the launchd agents; data and token kept
+  oo_signoz_export [dir]   SigNoz history (before OpenObserve's first record) → OTLP
+                 batch files in ~/.local/share/openobserve-import/<time>/ (needs obs_start)
+  oo_import [dir]          send them to OpenObserve with the collector's token;
+                 resumable (sent files move to done/). Default: the newest export
   UI http://localhost:5080 · data ~/.local/share/openobserve · 2 years kept
   Agents send to 127.0.0.1:4317 (gRPC) / 4318 (HTTP): the OpenTelemetry Collector
   adds the login (~/.config/secrets/openobserve-ingest) and splits logs and traces

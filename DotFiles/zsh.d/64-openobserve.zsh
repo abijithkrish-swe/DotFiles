@@ -296,6 +296,111 @@ oo_new_token() {
   print "oo: the collector uses the new token"
 }
 
+# --- History from SigNoz ------------------------------------------------------------
+# oo_signoz_export [dir]  SigNoz's ClickHouse → OTLP batch files (dir/batches/),
+#                         everything before OpenObserve's first record
+# oo_import [dir]         send the batches to OpenObserve (resumable: sent files
+#                         move to dir/done/)
+# Queries and converter: ~/.config/openobserve/import/. Docs/Observability.md, "History import".
+OO_IMPORT_ROOT=${OO_IMPORT_ROOT:-${XDG_DATA_HOME:-$HOME/.local/share}/openobserve-import}
+OO_IMPORT_BATCH=${OO_IMPORT_BATCH:-500}
+
+# Lines "stream<TAB>json" on stdin → dir/<signal>-<stream>-NNNN.json, each
+# {"<wrapper>":[…]} with up to $OO_IMPORT_BATCH entries. Prints the count.
+_oo_batch() {  # signal wrapper dir
+  awk -F'\t' -v sig=$1 -v wrap=$2 -v dir=$3 -v max=$OO_IMPORT_BATCH '
+    function flush(s) {
+      if (!cnt[s]) return
+      f = sprintf("%s/%s-%s-%04d.json", dir, sig, s, ++num[s])
+      printf("{\"%s\":[%s]}\n", wrap, buf[s]) > f; close(f)
+      buf[s] = ""; cnt[s] = 0
+    }
+    { s = $1; sub(/^[^\t]*\t/, ""); buf[s] = (cnt[s]++ ? buf[s] "," : "") $0; total++
+      if (cnt[s] >= max) flush(s) }
+    END { for (s in cnt) flush(s); print total + 0 }'
+}
+
+# The first record OpenObserve has (µs), over every stream: history stops there.
+_oo_first_us() {
+  local t min=
+  for t in logs traces metrics; do
+    _oo_curl -H "Authorization: $(<$OO_AUTH_FILE)" "$(_oo_url)/api/default/streams?type=$t" \
+      | jq -r '.list[]?.stats.doc_time_min // empty | select(. > 0)'
+  done | sort -n | head -1
+}
+
+oo_signoz_export() {
+  emulate -L zsh
+  local dir=${1:-$OO_IMPORT_ROOT/$(date +%Y%m%d-%H%M%S)} q=$OO_CFG/import before_us before_ns kind n t dev
+  [[ -f $q/to-otlp.jq ]] || { print -u2 "oo: no $q (install_copy.sh deploy)"; return 1; }
+  _obs_docker_ok && _obs_running $OBS_CH || { print -u2 "oo: SigNoz's ClickHouse isn't running (obs_start)"; return 1; }
+  _oo_healthy && [[ -s $OO_AUTH_FILE ]] || { print -u2 "oo: OpenObserve isn't running or has no collector token"; return 1; }
+  before_us=${OO_IMPORT_BEFORE_US:-$(_oo_first_us)}
+  [[ $before_us == <-> ]] || { print -u2 "oo: OpenObserve has no data yet to set the cutoff (or set OO_IMPORT_BEFORE_US)"; return 1; }
+  before_ns=$(( before_us * 1000 ))
+  dev=${OBS_DEVICE:-$(scutil --get LocalHostName 2>/dev/null || hostname -s)}
+  mkdir -p $dir/batches || return 1
+  print "oo: exporting SigNoz history before $(date -r $(( before_us / 1000000 )) '+%Y-%m-%d %H:%M:%S') into $dir"
+  local -A wrap=(logs resourceLogs traces resourceSpans metrics resourceMetrics)
+  for kind in logs traces metrics; do
+    printf '  %-8s' $kind
+    n=$(sed "s/{before_ns}/$before_ns/g" $q/$kind.sql \
+        | docker exec -i $OBS_CH clickhouse-client --multiquery --format JSONEachRow --output_format_json_quote_64bit_integers 0 \
+        | jq -c -r --arg kind $kind --arg device "$dev" -f $q/to-otlp.jq \
+        | _oo_batch $kind $wrap[$kind] $dir/batches)
+    print "$n records"
+    print "$kind=$n" >> $dir/EXPORT_INFO
+  done
+  printf '  %-8s' rollups
+  n=0
+  for t in usage tools toolshelf; do
+    (( n += $(sed "s/{table}/$t/g" $q/rollups.sql \
+        | docker exec -i $OBS_CH clickhouse-client --multiquery --format JSONEachRow --output_format_json_quote_64bit_integers 0 \
+        | awk '{print "rollup_daily\t" $0}' | _oo_batch json-$t rows $dir/batches) ))
+  done
+  for t in $dir/batches/json-*.json(N); do
+    print -rn -- "[${${$(<$t)#\{\"rows\":\[}%\]\}}]" > $t.new && mv $t.new $t
+  done
+  print "$n rows"
+  print "rollups=$n\nbefore_us=$before_us\ndevice=$dev" >> $dir/EXPORT_INFO
+  print "oo: $(command ls $dir/batches | wc -l | tr -d ' ') batch files, $(du -sh $dir | cut -f1). Next: oo_import $dir"
+}
+
+oo_import() {
+  emulate -L zsh
+  local dir=${1:-${${(On)$(print -l $OO_IMPORT_ROOT/<->-<->(N/))}[1]}} f base sig stream url resp code rej sent=0 failed=0 auth
+  [[ -d $dir/batches ]] || { print -u2 "usage: oo_import <folder from oo_signoz_export>"; return 1; }
+  _oo_healthy && [[ -s $OO_AUTH_FILE ]] || { print -u2 "oo: OpenObserve isn't running or has no collector token"; return 1; }
+  auth=$(<$OO_AUTH_FILE)
+  mkdir -p $dir/done
+  local -a files; files=($dir/batches/*.json(N))
+  (( $#files )) || { print "oo: nothing left to send in $dir (all in done/)"; return 0; }
+  print "oo: sending $#files batches from $dir"
+  for f in $files; do
+    base=${f:t:r}; sig=${base%%-*}; stream=${${base#*-}%-*}
+    case $sig in
+      logs|traces|metrics) url="$(_oo_url)/api/default/v1/$sig" ;;
+      json) stream=rollup_daily; url="$(_oo_url)/api/default/$stream/_json" ;;
+      *) print -u2 "oo: skipping $f (unknown kind)"; continue ;;
+    esac
+    local -a h; h=(-H "Authorization: $auth" -H 'Content-Type: application/json')
+    [[ $sig == (logs|traces) ]] && h+=(-H "stream-name: $stream")
+    resp=$(_oo_curl -m 120 -w '\n%{http_code}' -X POST "$url" "${h[@]}" --data-binary @$f)
+    code=${resp##*$'\n'}; resp=${resp%$'\n'*}
+    rej=$(print -r -- "$resp" | jq -r '[.partialSuccess? // {} | .rejectedLogRecords?, .rejectedSpans?, .rejectedDataPoints? | numbers] | add // 0' 2>/dev/null)
+    [[ $sig == json ]] && rej=$(print -r -- "$resp" | jq -r '[.status[]?.failed] | add // 0' 2>/dev/null)
+    if [[ $code == 200 && ${rej:-0} == 0 ]]; then
+      mv $f $dir/done/; (( ++sent ))
+      (( sent % 50 == 0 )) && print "  $sent/$#files"
+    else
+      (( ++failed )); print -u2 "oo: $f: HTTP $code, rejected ${rej:-?}: ${resp[1,300]}"
+      (( failed >= 3 )) && { print -u2 "oo: stopping after 3 failures; fix and run oo_import $dir again (sent files are in done/)"; return 1; }
+    fi
+  done
+  print "oo: sent $sent batches, $failed failed. Left: $(command ls $dir/batches | wc -l | tr -d ' ')"
+  (( failed == 0 ))
+}
+
 oo_uninstall() {
   local l
   for l in $OO_LABEL_OC $OO_LABEL_OO; do

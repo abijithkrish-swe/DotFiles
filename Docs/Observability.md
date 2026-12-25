@@ -78,8 +78,30 @@ agents ──OTLP, no login──▶ collector 127.0.0.1:4317/4318 ──OTLP/HT
   `aggregation_temporality` (cumulative or delta) and `is_monotonic`;
   histograms become `<name>_bucket` (with `le`), `_count` and `_sum`.
   SQL is Apache DataFusion; `histogram(_timestamp, '1 day')` buckets by time.
+- **History import (from SigNoz):** `oo_signoz_export` reads SigNoz's
+  ClickHouse (`docker exec … clickhouse-client`, queries in
+  `~/.config/openobserve/import/*.sql`), and `to-otlp.jq` turns each row back
+  into OTLP/JSON with its original time. `oo_import` sends the batches to
+  OpenObserve's own OTLP endpoint, the same path live data takes, so the
+  columns and types match. It uses the collector's token and moves each sent
+  file to `done/`, so a stopped run picks up where it left off. The cutoff is
+  OpenObserve's first record, so nothing is counted twice. What moves:
+  - all logs and events, routed to the per-agent streams with `device` added
+  - spans from Claude Code, toolshelf and Antigravity. Codex's app-server
+    spans (2.9M internal steps, used by no dashboard) stay in SigNoz.
+  - Claude Code's cost and token metrics (delta sums; they go back 9 days
+    further than the logs)
+  - the `obs_rollups` daily tables, into one `rollup_daily` stream (column
+    `rollup` = usage, tools or toolshelf)
+
+  Codex's internal histogram metrics are skipped too. They and the Codex
+  spans go to the home lab later, straight from SigNoz's backup. Prompt and
+  response text was never stored: SigNoz holds only `<REDACTED>`.
 - **Tests:** `tests/openobserve/setup-test.zsh` (through toolshelf with tools
   `openobserve` and `otelcol`): first run, token rotation, per-agent routing.
+  `tests/openobserve/import-test.zsh` (tools `openobserve`): rows shaped like
+  the ClickHouse export are converted, batched and imported, then checked for
+  streams, columns, types, device, span events, metrics and rollups.
 
 ## Goals
 
