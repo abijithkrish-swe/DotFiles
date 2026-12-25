@@ -68,7 +68,7 @@ elif $kind == "metrics" then
       scope: ({name: $l["__scope.name__"], version: $l["__scope.version__"]} | compact),
       metrics: [{
         name: .m,
-        unit: (if (.m | endswith("cost.usage")) then "USD" else "tokens" end),
+        unit: (.u // ""),
         sum: {aggregationTemporality: 1, isMonotonic: true, dataPoints: [{
           timeUnixNano: .t, startTimeUnixNano: .t, asDouble: .v,
           attributes: ($labels | del(.["service.name"]) | sv)

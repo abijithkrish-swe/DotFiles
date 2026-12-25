@@ -329,28 +329,51 @@ _oo_first_us() {
   done | sort -n | head -1
 }
 
+# oo_signoz_export [--only logs,traces,metrics,rollups] [--skip-metric NAME]... [dir]
+# The cutoff (OpenObserve's first record at the first export) is saved in
+# $OO_STATE/import-cutoff-us and reused: after an import, the first record is
+# the imported history's. OO_IMPORT_BEFORE_US overrides it.
 oo_signoz_export() {
   emulate -L zsh
-  local dir=${1:-$OO_IMPORT_ROOT/$(date +%Y%m%d-%H%M%S)} q=$OO_CFG/import before_us before_ns kind n t dev
+  local dir= q=$OO_CFG/import before_us before_ns kind n t dev only="logs,traces,metrics,rollups" skip=
+  local cut=$OO_STATE/import-cutoff-us
+  while (( $# )); do
+    case $1 in
+      --only) only=$2; shift 2 ;;
+      --skip-metric) skip+="${skip:+, }'$2'"; shift 2 ;;
+      -*) print -u2 "usage: oo_signoz_export [--only logs,traces,metrics,rollups] [--skip-metric NAME]... [dir]"; return 2 ;;
+      *) dir=$1; shift ;;
+    esac
+  done
+  [[ $only == ((logs|traces|metrics|rollups)(,|)##) ]] || { print -u2 "oo: --only takes logs, traces, metrics, rollups (comma-separated)"; return 2; }
+  dir=${dir:-$OO_IMPORT_ROOT/$(date +%Y%m%d-%H%M%S)}
   [[ -f $q/to-otlp.jq ]] || { print -u2 "oo: no $q (install_copy.sh deploy)"; return 1; }
   _obs_docker_ok && _obs_running $OBS_CH || { print -u2 "oo: SigNoz's ClickHouse isn't running (obs_start)"; return 1; }
   _oo_healthy && [[ -s $OO_AUTH_FILE ]] || { print -u2 "oo: OpenObserve isn't running or has no collector token"; return 1; }
-  before_us=${OO_IMPORT_BEFORE_US:-$(_oo_first_us)}
+  before_us=${OO_IMPORT_BEFORE_US:-$(cat $cut 2>/dev/null)}
+  [[ -n $before_us ]] || before_us=$(_oo_first_us)
   [[ $before_us == <-> ]] || { print -u2 "oo: OpenObserve has no data yet to set the cutoff (or set OO_IMPORT_BEFORE_US)"; return 1; }
+  [[ -s $cut ]] || { mkdir -p $OO_STATE && print $before_us > $cut; }
   before_ns=$(( before_us * 1000 ))
   dev=${OBS_DEVICE:-$(scutil --get LocalHostName 2>/dev/null || hostname -s)}
   mkdir -p $dir/batches || return 1
   print "oo: exporting SigNoz history before $(date -r $(( before_us / 1000000 )) '+%Y-%m-%d %H:%M:%S') into $dir"
   local -A wrap=(logs resourceLogs traces resourceSpans metrics resourceMetrics)
   for kind in logs traces metrics; do
+    [[ ,$only, == *,$kind,* ]] || continue
     printf '  %-8s' $kind
-    n=$(sed "s/{before_ns}/$before_ns/g" $q/$kind.sql \
+    n=$(sed -e "s/{before_ns}/$before_ns/g" -e "s/{skip}/${skip:+AND s.metric_name NOT IN ($skip)}/" $q/$kind.sql \
         | docker exec -i $OBS_CH clickhouse-client --multiquery --format JSONEachRow --output_format_json_quote_64bit_integers 0 \
         | jq -c -r --arg kind $kind --arg device "$dev" -f $q/to-otlp.jq \
         | _oo_batch $kind $wrap[$kind] $dir/batches)
     print "$n records"
     print "$kind=$n" >> $dir/EXPORT_INFO
   done
+  if [[ ,$only, != *,rollups,* ]]; then
+    print "before_us=$before_us\ndevice=$dev" >> $dir/EXPORT_INFO
+    print "oo: $(command ls $dir/batches | wc -l | tr -d ' ') batch files, $(du -sh $dir | cut -f1). Next: oo_import $dir"
+    return 0
+  fi
   printf '  %-8s' rollups
   n=0
   for t in usage tools toolshelf; do

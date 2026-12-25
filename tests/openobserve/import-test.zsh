@@ -27,8 +27,10 @@ cat > $T/traces.ndjson <<EOF
 {"t":"$((NS+10))","e":"$((NS+2000000010))","tid":"5b8efff798038103d269b633813fc60c","sid":"eee19b7ec3c1b174","pid":"","tst":"","fl":0,"name":"run","k":1,"sc":2,"sm":"exit 1","s":{"toolshelf.program":"mvn"},"n":{"toolshelf.exit_code":1},"b":{},"r":{"service.name":"toolshelf"},"ev":[],"scn":"toolshelf","scv":""}
 EOF
 cat > $T/metrics.ndjson <<EOF
-{"t":"$NS","m":"claude_code.cost.usage","v":0.000991,"l":"{\"__name__\":\"claude_code.cost.usage\",\"__scope.name__\":\"com.anthropic.claude_code\",\"__scope.version__\":\"2.1.332\",\"__temporality__\":\"Delta\",\"agent.config\":\"myclaude\",\"model\":\"claude-haiku-5-5\",\"service.name\":\"claude-code\",\"session.id\":\"s9\"}"}
-{"t":"$NS","m":"claude_code.token.usage","v":1523,"l":"{\"__name__\":\"claude_code.token.usage\",\"__temporality__\":\"Delta\",\"agent.config\":\"claude\",\"type\":\"input\",\"model\":\"claude-opus-5-5\",\"service.name\":\"claude-code\"}"}
+{"t":"$NS","m":"claude_code.cost.usage","v":0.000991,"u":"USD","l":"{\"__name__\":\"claude_code.cost.usage\",\"__scope.name__\":\"com.anthropic.claude_code\",\"__scope.version__\":\"2.1.332\",\"__temporality__\":\"Delta\",\"agent.config\":\"myclaude\",\"model\":\"claude-haiku-5-5\",\"service.name\":\"claude-code\",\"session.id\":\"s9\"}"}
+{"t":"$NS","m":"claude_code.token.usage","v":1523,"u":"tokens","l":"{\"__name__\":\"claude_code.token.usage\",\"__temporality__\":\"Delta\",\"agent.config\":\"claude\",\"type\":\"input\",\"model\":\"claude-opus-5-5\",\"service.name\":\"claude-code\"}"}
+{"t":"$NS","m":"claude_code.active_time.total","v":42.5,"u":"s","l":"{\"__name__\":\"claude_code.active_time.total\",\"__temporality__\":\"Delta\",\"agent.config\":\"myclaude\",\"type\":\"cli\",\"service.name\":\"claude-code\"}"}
+{"t":"$NS","m":"claude_code.lines_of_code.count","v":17,"u":"","l":"{\"__name__\":\"claude_code.lines_of_code.count\",\"__temporality__\":\"Delta\",\"agent.config\":\"claude\",\"type\":\"added\",\"service.name\":\"claude-code\"}"}
 EOF
 DAY=$(( ($(date +%s) - 30 * 86400) / 86400 * 86400 * 1000000 ))
 cat > $T/rollups.ndjson <<EOF
@@ -83,6 +85,10 @@ r=$(q metrics 'SELECT value, agent_config, model, aggregation_temporality, devic
 print "   metric: $r"
 ok "cost metric, delta, labels"         '[[ $(jq -r ".[0].value" <<< $r) == 0.000991 && $(jq -r ".[0].aggregation_temporality" <<< $r) == *DELTA && $(jq -r ".[0].agent_config" <<< $r) == myclaude ]]'
 ok "token metric"                       '[[ $(q metrics "SELECT value, type FROM \"claude_code_token_usage\"" | jq -r ".[0].type") == input ]]'
+ok "active time metric (seconds)"       '[[ $(q metrics "SELECT value, type, agent_config FROM \"claude_code_active_time_total\"" | jq -r ".[0] | \"\(.value) \(.type) \(.agent_config)\"") == "42.5 cli myclaude" ]]'
+r=$(q metrics 'SELECT value, type FROM "claude_code_lines_of_code_count"')
+print "   lines: $r"
+ok "lines of code metric (no unit)"     '[[ $(jq -r ".[0].value" <<< $r) == 17* ]]'
 r=$(q logs 'SELECT rollup, day_ist, cost_usd FROM "rollup_daily"')
 ok "rollup row"                         '[[ $(jq -r ".[0].day_ist" <<< $r) == 2026-11-25 && $(jq -r ".[0].cost_usd" <<< $r) == 0.633 ]]'
 
