@@ -89,19 +89,46 @@ agents ──OTLP, no login──▶ collector 127.0.0.1:4317/4318 ──OTLP/HT
   - all logs and events, routed to the per-agent streams with `device` added
   - spans from Claude Code, toolshelf and Antigravity. Codex's app-server
     spans (2.9M internal steps, used by no dashboard) stay in SigNoz.
-  - Claude Code's cost and token metrics (delta sums; they go back 9 days
-    further than the logs)
+  - every Claude Code metric (delta sums; they go back 9 days further than
+    the logs). `--only metrics --skip-metric NAME` adds metrics missed
+    earlier without sending the others twice; the cutoff is saved in
+    `~/.local/state/openobserve/import-cutoff-us` at the first export.
   - the `obs_rollups` daily tables, into one `rollup_daily` stream (column
     `rollup` = usage, tools or toolshelf)
 
   Codex's internal histogram metrics are skipped too. They and the Codex
   spans go to the home lab later, straight from SigNoz's backup. Prompt and
   response text was never stored: SigNoz holds only `<REDACTED>`.
+- **Project names:** Claude Code names a project only from the folder's git
+  remote, so work in folders without one (learning folders, iCloud, scratch)
+  showed as "(no repo)". Its telemetry has no folder, only `session.id`.
+  - `claude-folder-hook.sh` (Claude hooks SessionStart and UserPromptSubmit,
+    merged by `install_copy.sh agents`) sends one record per prompt to the
+    `claude` stream: `event_name=session_folder`, `session_id`, `folder`,
+    `agent_config`. Never the prompt. It sends to Claude's own
+    `OTEL_EXPORTER_OTLP_*` settings (gRPC :4317 becomes HTTP :4318), so it also
+    works when a machine sends straight to OpenObserve with headers. Every
+    prompt, not only session start: queries read records inside their time
+    range, and a long session would lose its folder.
+  - Dashboards name the project: git repo → the folder's row in the
+    `project_lookup` enrichment table → the folder's own name → (no repo).
+    A session's folder is its shortest one (`min`: Claude also records
+    subfolders it moves into).
+  - `project_lookup` (columns `folder,project`) renames or merges folders. Add
+    rows with `oo_lookup add <folder> <name>` or in the UI (Pipelines →
+    Enrichment tables, append a CSV). Lookup rows apply to every time range.
+    Queries must write it as `enrichment_tables."project_lookup"`, and the
+    table must exist (`oo_lookup init`), or every project panel fails.
+  - `oo_claude_folders` loads past sessions' folders from Claude's transcripts
+    (`<config>/projects/*/*.jsonl`): one record per session per active hour.
 - **Tests:** `tests/openobserve/setup-test.zsh` (through toolshelf with tools
   `openobserve` and `otelcol`): first run, token rotation, per-agent routing.
   `tests/openobserve/import-test.zsh` (tools `openobserve`): rows shaped like
   the ClickHouse export are converted, batched and imported, then checked for
   streams, columns, types, device, span events, metrics and rollups.
+  `tests/openobserve/project-test.zsh` (tools `openobserve`): the folder hook
+  sent straight to OpenObserve, `oo_lookup`, `oo_claude_folders` from fake
+  transcripts, and every query that groups by project.
 
 ## Goals
 

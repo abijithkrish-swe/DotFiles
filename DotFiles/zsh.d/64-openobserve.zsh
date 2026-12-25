@@ -426,6 +426,90 @@ oo_import() {
   (( failed == 0 ))
 }
 
+# --- Project names for folders without a git remote ---------------------------------
+# Claude Code names a project only from a folder's git remote. The folder hook
+# (~/.config/agents/claude-folder-hook.sh) sends each session's folder
+# (event_name=session_folder in the claude stream); dashboards then use
+#   git repo → project_lookup row for the folder → the folder's own name.
+# oo_claude_folders [--dry-run]   past sessions' folders, from Claude's transcripts
+# oo_lookup [list]                folder → project rows (enrichment table)
+# oo_lookup add <folder> <name>   add a row (also in the UI: Pipelines → Enrichment tables)
+# oo_lookup init                  create the table (dashboards need it to exist)
+# Docs/Observability.md, "Project names".
+OO_CLAUDE_CONFIGS=${OO_CLAUDE_CONFIGS:-"claude=$HOME/.claude myclaude=$HOME/.config/claude-personal"}
+OO_LOOKUP=project_lookup
+
+# One session_folder record per session per hour with activity, at that hour's
+# first message: a dashboard range then finds the folder wherever it starts.
+oo_claude_folders() {
+  emulate -L zsh
+  local dry= dir=$OO_IMPORT_ROOT/folders-$(date +%Y%m%d-%H%M%S) entry cfg cdir f n total=0 dev
+  [[ $1 == --dry-run ]] && dry=1
+  dev=${OBS_DEVICE:-$(scutil --get LocalHostName 2>/dev/null || hostname -s)}
+  mkdir -p $dir/batches || return 1
+  for entry in ${=OO_CLAUDE_CONFIGS}; do
+    cfg=${entry%%=*} cdir=${entry#*=}
+    [[ -d $cdir/projects ]] || continue
+    n=$(for f in $cdir/projects/*/*.jsonl(N); do
+          jq -R -c -r --arg cfg $cfg --arg dev "$dev" '
+            fromjson? | select(type == "object" and .sessionId and .cwd and .timestamp)
+            | { s: .sessionId, c: (.cwd | sub("/+$"; "")),
+                t: (.timestamp | sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601 | floor) }' $f \
+          | jq -s -c -r --arg cfg $cfg --arg dev "$dev" '
+            def s($k; $v): { key: $k, value: { stringValue: $v } };
+            group_by([.s, (.t / 3600 | floor)]) | map(.[0]) | .[]
+            | "claude\t" + ({
+                resource: { attributes: [ s("service.name"; "claude-code"), s("agent.config"; $cfg), s("device"; $dev) ] },
+                scopeLogs: [ { scope: { name: "claude-folder-hook" }, logRecords: [ {
+                  timeUnixNano: ((.t | tostring) + "000000000"),
+                  body: { stringValue: "claude_code.session_folder" },
+                  attributes: [ s("event.name"; "session_folder"), s("session.id"; .s), s("folder"; .c), s("hook"; "transcript") ]
+                } ] } ] } | tojson)'
+        done | _oo_batch logs-$cfg resourceLogs $dir/batches)
+    print "oo: $cfg: $n session-hours from $(print -l $cdir/projects/*/*.jsonl(N) | wc -l | tr -d ' ') transcripts"
+    (( total += n ))
+  done
+  # _oo_batch wrote logs-<cfg>-claude-NNNN.json; oo_import reads the stream
+  # from the second field: logs-claude-<cfg>NNNN.json (unique per config).
+  local name
+  for f in $dir/batches/logs-*.json(N); do
+    name=${f:t}                                     # logs-myclaude-claude-0001.json
+    mv $f ${f:h}/logs-claude-${${name#logs-}%%-*}${name##*-}   # logs-claude-myclaude0001.json
+  done
+  if [[ -n $dry ]]; then
+    print "oo: dry run: $total records in $dir/batches (not sent)"; return 0
+  fi
+  (( total )) || { print "oo: no transcripts found"; return 0; }
+  oo_import $dir
+}
+
+oo_lookup() {
+  emulate -L zsh
+  local auth csv folder
+  _oo_healthy && [[ -s $OO_AUTH_FILE ]] || { print -u2 "oo: OpenObserve isn't running or has no collector token"; return 1; }
+  auth=$(<$OO_AUTH_FILE)
+  csv=${TMPDIR:-/tmp}/oo-lookup-$$.csv
+  case ${1:-list} in
+    list)
+      _oo_curl -X POST "$(_oo_url)/api/default/_search?type=enrichment_tables" -H "Authorization: $auth" -H 'Content-Type: application/json' \
+        -d "{\"query\":{\"sql\":\"SELECT folder, project FROM \\\"$OO_LOOKUP\\\" ORDER BY folder\",\"start_time\":1577836800000000,\"end_time\":$(( $(date +%s) * 1000000 + 60000000 )),\"from\":0,\"size\":1000}}" \
+        | jq -r 'if .hits then (.hits[] | "\(.folder)\t\(.project)") else "oo: \(.message // .error // "no table yet (oo_lookup init)")" end' ;;
+    add)
+      (( $# == 3 )) || { print -u2 "usage: oo_lookup add <folder> <project>"; return 2; }
+      folder=${${2:a}%/}
+      print -r -- 'folder,project' > $csv
+      print -r -- "\"${folder//\"/\"\"}\",\"${3//\"/\"\"}\"" >> $csv
+      _oo_curl -X POST "$(_oo_url)/api/default/enrichment_tables/$OO_LOOKUP?append=true" -H "Authorization: $auth" -F "file=@$csv" | jq -r '.message // .'
+      rm -f $csv ;;
+    init)
+      # Header only would leave no columns to join on; one placeholder row keeps the schema.
+      print -l 'folder,project' '/nonexistent,(placeholder)' > $csv
+      _oo_curl -X POST "$(_oo_url)/api/default/enrichment_tables/$OO_LOOKUP?append=true" -H "Authorization: $auth" -F "file=@$csv" | jq -r '.message // .'
+      rm -f $csv ;;
+    *) print -u2 "usage: oo_lookup [list | add <folder> <project> | init]"; return 2 ;;
+  esac
+}
+
 oo_uninstall() {
   local l
   for l in $OO_LABEL_OC $OO_LABEL_OO; do

@@ -20,6 +20,10 @@ OpenObserve: native, started by launchd at login (64-openobserve.zsh)
                  batch files in ~/.local/share/openobserve-import/<time>/ (needs obs_start)
   oo_import [dir]          send them to OpenObserve with the collector's token;
                  resumable (sent files move to done/). Default: the newest export
+  oo_claude_folders [--dry-run]   past Claude sessions' folders (from transcripts), so
+                 dashboards can name projects that have no git remote
+  oo_lookup [list | add <folder> <name> | init]   folder → project names (enrichment
+                 table project_lookup; also in the UI: Pipelines → Enrichment tables)
   UI http://localhost:5080 · data ~/.local/share/openobserve · 2 years kept
   Agents send to 127.0.0.1:4317 (gRPC) / 4318 (HTTP): the OpenTelemetry Collector
   adds the login (~/.config/secrets/openobserve-ingest) and splits logs and traces
