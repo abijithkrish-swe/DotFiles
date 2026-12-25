@@ -16,7 +16,11 @@ r AS (
     c.input_tokens, c.cache_read_tokens, c.cache_creation_tokens, c.context_window_size
   FROM "claude" c
   LEFT JOIN f ON c.session_id = f.f_session
-  LEFT JOIN enrichment_tables."project_lookup" l ON f.folder = l.folder
+  LEFT JOIN (  -- the newest row per folder: appending a correction replaces it
+    SELECT folder AS l_folder, project FROM (
+      SELECT folder, project, row_number() OVER (PARTITION BY folder ORDER BY _timestamp DESC) AS rn
+      FROM enrichment_tables."project_lookup") WHERE rn = 1
+  ) l ON f.folder = l.l_folder
   WHERE c.event_name = 'api_request'
 )
 , d AS (

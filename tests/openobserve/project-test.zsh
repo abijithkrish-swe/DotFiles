@@ -94,6 +94,9 @@ for f in cost_by_repo model_by_project sc_project_model sc_cost_per_day_by_proje
 done
 r=$(q sc_project_model)
 ok "cost lands on the right project"     '[[ $(jq -r ".[] | select(.project == \"Malayalam\") | .cost_usd" <<< $r) == 2* ]]'
+sleep 1; oo_lookup add /Users/x/.mission-control/hubs/personal/worktrees/run-11 "MC test runs" >/dev/null; sleep 5
+r=$(q sc_context_by_project)
+ok "a second row for a folder replaces the first, counted once" '(( $(proj $r "MC test runs") == 1 && $(proj $r Arangrid) == 0 )) && [[ $(jq -r "[.[].requests] | add" <<< $r) == 5 ]] || { print "   $r"; false }'
 r=$(_oo_curl -X POST "$U/api/default/_search?type=logs" -H "Authorization: $AUTH" -H 'Content-Type: application/json' \
   -d "{\"query\":{\"sql\":\"SELECT * FROM \\\"claude\\\" WHERE event_name = 'session_folder' AND session_id = 'h1'\",\"start_time\":$((NOW-86400000000)),\"end_time\":$((NOW+60000000)),\"from\":0,\"size\":5}}" | jq -c '.hits[0]')
 print "   hook record: $r"
