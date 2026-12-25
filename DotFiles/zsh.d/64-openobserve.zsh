@@ -149,9 +149,25 @@ EOF
 }
 _oo_loaded() { launchctl print "gui/$UID/$1" >/dev/null 2>&1; }
 _oo_pid()    { launchctl print "gui/$UID/$1" 2>/dev/null | awk '$1 == "pid" {print $3; exit}'; }
+# Stop a job and wait until launchd has let go of it: bootout returns while
+# the process is still shutting down, and a bootstrap right after then fails
+# (seen 2026-12-25: OpenObserve left unloaded after oo_setup).
+_oo_unload() {  # label
+  local i
+  _oo_loaded $1 || return 0
+  launchctl bootout "gui/$UID/$1" 2>/dev/null
+  for i in {1..40}; do _oo_loaded $1 || return 0; sleep 0.25; done
+  print -u2 "oo: $1 is still stopping after 10 s"
+  return 1
+}
 _oo_load() {  # label
-  _oo_loaded $1 && launchctl bootout "gui/$UID/$1" 2>/dev/null
-  launchctl bootstrap "gui/$UID" "$OO_LAUNCH_DIR/$1.plist"
+  local i
+  _oo_unload $1 || return 1
+  for i in 1 2 3 4 5; do
+    launchctl bootstrap "gui/$UID" "$OO_LAUNCH_DIR/$1.plist" 2>/dev/null && return 0
+    sleep 1
+  done
+  launchctl bootstrap "gui/$UID" "$OO_LAUNCH_DIR/$1.plist"   # shows launchd's error
 }
 # Who listens on a TCP port (empty if nobody).
 _oo_listener() { lsof -nP -iTCP:$1 -sTCP:LISTEN 2>/dev/null | awk 'NR==2 {print $1" (pid "$2")"}'; }
@@ -167,11 +183,12 @@ oo_setup() {
     _oo_ask_admin && _oo_agent_login
     return
   fi
+  [[ -z $1 ]] || { print -u2 "usage: oo_setup [--agent-token]"; return 1; }
   _oo_config_ok && _oo_bins || return 1
   (( $+commands[jq] )) || { print -u2 "oo: needs jq"; return 1; }
   mkdir -p "$OO_STATE" "$OO_LAUNCH_DIR" "$OO_DATA_DIR"
   if [[ -z $(command ls -A "$OO_DATA_DIR" 2>/dev/null) ]]; then
-    _oo_loaded $OO_LABEL_OO && launchctl bootout "gui/$UID/$OO_LABEL_OO" 2>/dev/null
+    _oo_unload $OO_LABEL_OO || return 1
     who=$(_oo_listener $(_oo_port))
     [[ -z $who ]] || { print -u2 "oo: port $(_oo_port) is taken by $who"; return 1; }
     print "OpenObserve: choose the admin login (kept only in OpenObserve; you log in to the UI with it)."
@@ -188,7 +205,7 @@ oo_setup() {
   _oo_load $OO_LABEL_OO || return 1
   _oo_wait_healthy 60 || { print -u2 "oo: OpenObserve isn't answering (oo_logs oo)"; return 1; }
   # The collector needs 4317/4318; SigNoz's ingester had them before.
-  _oo_loaded $OO_LABEL_OC && launchctl bootout "gui/$UID/$OO_LABEL_OC" 2>/dev/null && sleep 1
+  _oo_unload $OO_LABEL_OC || return 1
   for p in 4317 4318; do
     who=$(_oo_listener $p)
     if [[ -n $who ]]; then
@@ -215,7 +232,7 @@ oo_start() {
 # Stopped until oo_start (or the next login). Agents' data sent meanwhile is lost.
 oo_stop() {
   local l
-  for l in $OO_LABEL_OC $OO_LABEL_OO; do _oo_loaded $l && launchctl bootout "gui/$UID/$l"; done
+  for l in $OO_LABEL_OC $OO_LABEL_OO; do _oo_unload $l; done
   print "oo: stopped (data kept; oo_start to start again)"
 }
 oo_restart() {
@@ -282,7 +299,7 @@ oo_new_token() {
 oo_uninstall() {
   local l
   for l in $OO_LABEL_OC $OO_LABEL_OO; do
-    _oo_loaded $l && launchctl bootout "gui/$UID/$l"
+    _oo_unload $l
     rm -f "$OO_LAUNCH_DIR/$l.plist"
   done
   print "oo: launchd agents removed. Kept: data ($OO_DATA_DIR), token ($OO_AUTH_FILE)."
