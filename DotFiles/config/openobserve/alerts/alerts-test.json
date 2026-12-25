@@ -15,7 +15,7 @@
     "threshold": 1,
     "frequency": 1,
     "frequency_type": "minutes",
-    "silence": 1
+    "silence": 5
   },
   "destinations": [
     "Telegram"

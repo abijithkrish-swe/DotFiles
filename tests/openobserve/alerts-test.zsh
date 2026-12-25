@@ -58,6 +58,13 @@ curl -sS --noproxy '*' -o /dev/null -X POST "$U/api/default/v1/traces" "${J[@]}"
   -d "{\"resourceSpans\":[{\"resource\":{\"attributes\":[{\"key\":\"service.name\",\"value\":{\"stringValue\":\"toolshelf\"}},{\"key\":\"agent.client\",\"value\":{\"stringValue\":\"claude-code\"}}]},\"scopeSpans\":[{\"spans\":[$spans]}]}]}"
 sleep 4
 
+print "== alert files"
+# Silence shorter than the window re-sends the same event every check
+# (alerts-test once sent its test message 5 times).
+short=$(for f in $R/DotFiles/config/openobserve/alerts/*.json; do [[ $f == *.template.json ]] && continue
+  jq -r 'select(.trigger_condition.silence < .trigger_condition.period) | .name' $f; done)
+ok "silence covers the window (one event, one message)" '[[ -z $short ]] || { print "   $short"; false }'
+
 print "== oo_alerts setup / test / load"
 OO_TELEGRAM_URL="http://127.0.0.1:$LP/botTESTTOKEN/sendMessage?chat_id=42" oo_alerts setup > $T/setup.out 2>&1
 ok "setup: template and destination"    'grep -q "template telegram" $T/setup.out && grep -q "destination Telegram" $T/setup.out || { cat $T/setup.out; false }'
