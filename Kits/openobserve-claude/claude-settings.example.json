@@ -1,0 +1,30 @@
+{
+  "env": {
+    "CLAUDE_CODE_ENABLE_TELEMETRY": "1",
+    "CLAUDE_CODE_ENHANCED_TELEMETRY_BETA": "1",
+    "OTEL_METRICS_EXPORTER": "otlp",
+    "OTEL_LOGS_EXPORTER": "otlp",
+    "OTEL_TRACES_EXPORTER": "otlp",
+    "OTEL_EXPORTER_OTLP_PROTOCOL": "http/json",
+    "OTEL_EXPORTER_OTLP_LOGS_ENDPOINT": "http://127.0.0.1:5080/api/default/v1/logs",
+    "OTEL_EXPORTER_OTLP_METRICS_ENDPOINT": "http://127.0.0.1:5080/api/default/v1/metrics",
+    "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT": "http://127.0.0.1:5080/api/default/v1/traces",
+    "OTEL_EXPORTER_OTLP_HEADERS": "Authorization=Basic%20PASTE_BASE64_HERE",
+    "OTEL_EXPORTER_OTLP_LOGS_HEADERS": "stream-name=claude",
+    "OTEL_EXPORTER_OTLP_TRACES_HEADERS": "stream-name=claude",
+    "OTEL_RESOURCE_ATTRIBUTES": "agent.config=claude,device=PASTE_DEVICE_NAME",
+    "OTEL_LOG_TOOL_DETAILS": "1",
+    "OTEL_METRICS_INCLUDE_VERSION": "true",
+    "OTEL_METRICS_INCLUDE_ENTRYPOINT": "true",
+    "OTEL_METRICS_INCLUDE_REPOSITORY": "true",
+    "OTEL_METRIC_EXPORT_INTERVAL": "15000"
+  },
+  "hooks": {
+    "SessionStart": [
+      { "hooks": [ { "type": "command", "command": "$HOME/.claude/hooks/claude-folder-hook.sh", "timeout": 5 } ] }
+    ],
+    "UserPromptSubmit": [
+      { "hooks": [ { "type": "command", "command": "$HOME/.claude/hooks/claude-folder-hook.sh", "timeout": 5 } ] }
+    ]
+  }
+}

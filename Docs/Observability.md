@@ -167,7 +167,7 @@ Restart sessions afterwards. Settings apply to every session.
 | `OTEL_METRICS_INCLUDE_VERSION` | `true` | `app.version` on metrics: compare behaviour and cost across Claude Code versions. |
 | `OTEL_METRICS_INCLUDE_ENTRYPOINT` | `true` | `app.entrypoint`: the CLI vs the desktop app vs IDE. |
 | `OTEL_METRICS_INCLUDE_REPOSITORY` | `true` | The repo name/owner on metrics: cost and work **per project**. |
-| `OTEL_METRICS_EXPORT_INTERVAL` | `15000` | Metrics every 15 s instead of 60 s, so dashboards react while you learn. Raise it to `60000` to cut volume. |
+| `OTEL_METRIC_EXPORT_INTERVAL` | `15000` | Metrics every 15 s instead of 60 s, so dashboards react while you learn. Raise it to `60000` to cut volume. (Until 2026-12-26 this was misspelled `OTEL_METRICS_…`, which Claude ignores, so metrics came every 60 s; the old key may still sit in settings.json, harmless.) |
 
 Left at their defaults, all fine: `session.id` and account ids on metrics
 (per-session drill-down), delta temporality, and the logs and traces export

@@ -33,3 +33,6 @@ Thumbs.db
 *.swo
 *.swn
 *.un~
+
+# --- Teammate kit build output (Kits/*/build.sh) ---
+Kits/*/dist/

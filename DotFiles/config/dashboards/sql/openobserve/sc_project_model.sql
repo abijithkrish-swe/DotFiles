@@ -11,7 +11,7 @@ WITH f AS (
 ),
 r AS (
   SELECT
-    COALESCE(NULLIF(c.vcs_repository_name, ''), l.project, regexp_replace(f.folder, '^.*/', ''), '(no repo)') AS project,
+    COALESCE(NULLIF(c.vcs_repository_name, ''), NULLIF(l.project, ''), regexp_replace(f.folder, '^.*/', ''), '(no repo)') AS project,
     c._timestamp, c.model, c.agent_config, c.cost_usd, c.output_tokens,
     c.input_tokens, c.cache_read_tokens, c.cache_creation_tokens, c.context_window_size
   FROM "claude" c

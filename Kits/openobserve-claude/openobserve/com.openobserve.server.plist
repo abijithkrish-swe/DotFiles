@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Starts OpenObserve at login and restarts it if it stops.
+     __HOME__ is replaced by your home folder at install (README, step 3). -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.openobserve.server</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/sh</string>
+    <string>__HOME__/.local/openobserve/run.sh</string>
+  </array>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>ProcessType</key>
+  <string>Background</string>
+  <key>StandardOutPath</key>
+  <string>__HOME__/.local/state/openobserve/openobserve.log</string>
+  <key>StandardErrorPath</key>
+  <string>__HOME__/.local/state/openobserve/openobserve.log</string>
+</dict>
+</plist>

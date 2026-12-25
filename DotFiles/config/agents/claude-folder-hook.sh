@@ -10,11 +10,14 @@
 # their time range, and a long session would otherwise lose its folder.
 # Never sent: the prompt or anything else from the event.
 #
-# Where to: Claude Code's own OpenTelemetry settings, which hooks inherit.
-#   OTEL_EXPORTER_OTLP_ENDPOINT + OTEL_EXPORTER_OTLP_PROTOCOL: gRPC on :4317
-#   becomes OTLP/HTTP on :4318 (a collector serves both); http/* is used as is.
-#   OTEL_EXPORTER_OTLP_HEADERS (k=v,k=v; %20 decoded): e.g. Authorization and
-#   stream-name when sending straight to OpenObserve.
+# Where to: Claude Code's own OpenTelemetry settings, read from the config's
+# settings.json (Claude strips OTEL_* from hooks; docs, "Monitoring").
+#   OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: the full logs URL, used as is. Else
+#   OTEL_EXPORTER_OTLP_ENDPOINT + /v1/logs, where gRPC on :4317 becomes
+#   OTLP/HTTP on :4318 (a collector serves both).
+#   OTEL_EXPORTER_OTLP_HEADERS, then OTEL_EXPORTER_OTLP_LOGS_HEADERS (k=v,k=v;
+#   %20 decoded; the logs value wins for the same key), the way Claude merges
+#   them: e.g. Authorization for all signals, stream-name only for logs.
 #   CLAUDE_FOLDER_OTEL_ENDPOINT overrides the logs URL. CLAUDE_FOLDER_OTEL=off
 #   turns the hook off.
 # Prints nothing: UserPromptSubmit output would be added to Claude's context.
@@ -30,7 +33,8 @@ JQ=$(command -v jq || { [[ -x /usr/bin/jq ]] && echo /usr/bin/jq; } || echo /opt
 # no agent.config). Read what's missing from this config's settings.json:
 # $CLAUDE_CONFIG_DIR (e.g. myclaude) or ~/.claude; settings.local.json wins.
 cfg_dir=${CLAUDE_CONFIG_DIR:-$HOME/.claude}
-for v in OTEL_RESOURCE_ATTRIBUTES OTEL_EXPORTER_OTLP_ENDPOINT OTEL_EXPORTER_OTLP_PROTOCOL OTEL_EXPORTER_OTLP_HEADERS; do
+for v in OTEL_RESOURCE_ATTRIBUTES OTEL_EXPORTER_OTLP_ENDPOINT OTEL_EXPORTER_OTLP_PROTOCOL OTEL_EXPORTER_OTLP_HEADERS \
+         OTEL_EXPORTER_OTLP_LOGS_ENDPOINT OTEL_EXPORTER_OTLP_LOGS_HEADERS; do
   [[ -n "${!v:-}" ]] && continue
   for f in "$cfg_dir/settings.local.json" "$cfg_dir/settings.json"; do
     [[ -r "$f" ]] || continue
@@ -39,7 +43,7 @@ for v in OTEL_RESOURCE_ATTRIBUTES OTEL_EXPORTER_OTLP_ENDPOINT OTEL_EXPORTER_OTLP
   done
 done
 
-url=${CLAUDE_FOLDER_OTEL_ENDPOINT:-}
+url=${CLAUDE_FOLDER_OTEL_ENDPOINT:-${OTEL_EXPORTER_OTLP_LOGS_ENDPOINT:-}}
 if [[ -z "$url" ]]; then
   base=${OTEL_EXPORTER_OTLP_ENDPOINT:-http://127.0.0.1:4318}
   base=${base%/}
@@ -47,13 +51,22 @@ if [[ -z "$url" ]]; then
   url="$base/v1/logs"
 fi
 
+# Shared headers first, then logs-only ones; a logs key replaces a shared one.
+# (macOS /bin/bash is 3.2: no associative arrays.)
 headers=(-H 'Content-Type: application/json')
-IFS=',' read -r -a pairs <<<"${OTEL_EXPORTER_OTLP_HEADERS:-}"
-for kv in "${pairs[@]}"; do
-  [[ "$kv" == *=* ]] || continue
-  k=${kv%%=*}; v=${kv#*=}
-  headers+=(-H "${k// /}: ${v//%20/ }")
-done
+logs_keys=","
+IFS=',' read -r -a lpairs <<<"${OTEL_EXPORTER_OTLP_LOGS_HEADERS:-}"
+for kv in "${lpairs[@]}"; do [[ "$kv" == *=* ]] && logs_keys+="$(tr 'A-Z' 'a-z' <<<"${kv%%=*}" | tr -d ' '),"; done
+IFS=',' read -r -a gpairs <<<"${OTEL_EXPORTER_OTLP_HEADERS:-}"
+add_header() {  # k=v [skip-if-in-logs]
+  local kv=$1 k v
+  [[ "$kv" == *=* ]] || return 0
+  k=$(tr -d ' ' <<<"${kv%%=*}"); v=${kv#*=}
+  if [[ -n "${2:-}" && "$logs_keys" == *",$(tr 'A-Z' 'a-z' <<<"$k"),"* ]]; then return 0; fi
+  headers+=(-H "$k: ${v//%20/ }")
+}
+for kv in "${gpairs[@]}"; do add_header "$kv" skip; done
+for kv in "${lpairs[@]}"; do add_header "$kv"; done
 
 payload=$("$JQ" -c --arg ts "$(date +%s)000000000" --arg res "${OTEL_RESOURCE_ATTRIBUTES:-}" '
   def s($k; $v): { key: $k, value: { stringValue: ($v | tostring) } };

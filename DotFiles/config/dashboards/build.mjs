@@ -151,7 +151,7 @@ const dashboards = {
     backends: ["openobserve"],
     description:
       "Claude Code: cost in USD per project and model, how full each request's context is, the prompt cache, and how long tool calls wait for a decision. " +
-      "Project = the git repo Claude reports; folders without a remote show as (no repo). Days are IST. " +
+      "Project = the git repo Claude reports, else the folder's row in the project_lookup enrichment table, else the folder's name. Days are IST. " +
       "Built by DotFiles/config/dashboards/build.mjs.",
     tags: ["ai", "claude-code", "cost"],
     sections: [
@@ -409,5 +409,18 @@ for (const backend of only ? [only] : Object.keys(render)) {
     writeFileSync(join(HERE, backend, `${slug}.json`), JSON.stringify(out, null, 2) + "\n");
     const n = d.sections.reduce((s, [, row]) => s + row.length, 0);
     console.log(`${backend}/${slug}.json: ${n} panels in ${d.sections.length} sections`);
+  }
+  // The teammate kit (Kits/openobserve-claude): ai-spend without the sections
+  // that need this Mac's setup (permission rules, hooks, toolshelf).
+  if (backend === "openobserve") {
+    const d = dashboards["ai-spend"];
+    const kit = {
+      ...d,
+      description: d.description.replace(/, and how long tool calls wait for a decision/, "").replace(/Built by .*/, "From the openobserve-claude kit."),
+      sections: d.sections.filter(([, , opts]) => !opts?.personal),
+    };
+    mkdirSync(join(HERE, "openobserve-kit"), { recursive: true });
+    writeFileSync(join(HERE, "openobserve-kit", "ai-spend.json"), JSON.stringify(ooDashboard("ai-spend", kit), null, 2) + "\n");
+    console.log(`openobserve-kit/ai-spend.json: ${kit.sections.reduce((s, [, row]) => s + row.length, 0)} panels in ${kit.sections.length} sections`);
   }
 }
