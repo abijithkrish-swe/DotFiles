@@ -143,6 +143,46 @@ const dashboards = {
     ],
   },
 
+  // The opening dashboard: what you spend, where, and how full the context is.
+  // OpenObserve only for now (no SigNoz SQL). Sections marked `personal` need
+  // this Mac's setup (permission rules, hooks) and stay out of the teammate kit.
+  "ai-spend": {
+    name: "AI spend & context",
+    backends: ["openobserve"],
+    description:
+      "Claude Code: cost in USD per project and model, how full each request's context is, the prompt cache, and how long tool calls wait for a decision. " +
+      "Project = the git repo Claude reports; folders without a remote show as (no repo). Days are IST. " +
+      "Built by DotFiles/config/dashboards/build.mjs.",
+    tags: ["ai", "claude-code", "cost"],
+    sections: [
+      ["Spend", [
+        [p("number", "Cost today (IST)", "Claude Code cost since midnight IST.", "cost_today", "usd", { note: "Within the selected range: pick at least 'Today'." }), 3],
+        [p("number", "Cost in range", "Claude Code cost in the selected time range.", "cost_range", "usd"), 3],
+        [p("number", "Cost per active day", "Cost in range ÷ IST days with at least one request.", "sc_cost_per_active_day", "usd"), 3],
+        [p("number", "Requests in range", "Model calls (api_request events).", "sc_requests_range"), 3],
+        [p("bar", "Cost per day by model", "Per IST day, stacked by model.", "sc_cost_per_day_by_model", "usd"), 6],
+        [p("bar", "Cost per day by project", "Per IST day: the 8 costliest projects in the range, the rest as (other).", "sc_cost_per_day_by_project", "usd"), 6],
+        [p("table", "Project × model", "Where the money goes: requests, cost, $ per request, share of spend, output tokens, cache hit and median context per project and model.", "sc_project_model"), 12],
+        [p("bar", "Cost per day by config", "Per IST day, stacked by agent.config (claude, myclaude …).", "cost_per_day", "usd"), 12],
+      ]],
+      ["Context", [
+        [p("table", "Context by model", "Context = input + cache read + cache write tokens per request (k = thousands). pct_over_half / pct_over_80 = share of requests above 50% / 80% of the model's window.", "sc_context_by_model"), 12],
+        [p("time_series", "Context per day", "Median and 95th percentile context per request (k tokens), per IST day.", "sc_context_per_day"), 6],
+        [p("table", "Prompt cache by config", "cache_hit_pct = cache reads / all input. Cached tokens cost about a tenth; a drop means something keeps breaking the cache.", "cache_hit"), 6],
+        [p("table", "Context by project", "Projects whose sessions carry the most context. A high p95 with a low cache hit is the costliest mix.", "sc_context_by_project"), 12],
+      ]],
+      ["Limits", [
+        [p("table", "Rate-limit hits", "Each 'would exceed your rate limit' error, with that config's usage in the 5 hours before it.", "rate_limit_hits", "count", {
+          note: "Only requests inside the selected range count: start the range 5 h earlier for exact numbers." }), 12],
+      ]],
+      ["Waiting", [
+        [p("bar", "Hours waiting for a decision", "Per IST day: time tool calls waited for you vs for rules, hooks and auto mode (claude_code.tool.blocked_on_user spans). Each wait counts at most 10 minutes.", "sc_wait_per_day", "count"), 12],
+        [p("table", "Tools that asked you", "How often each tool stopped for your approval and how long it waited. The top rows are candidates for an allow rule.", "sc_wait_by_tool"), 6],
+        [p("table", "Who decided", "Share of tool calls approved or rejected by config rules (and auto mode), hooks, or you, with how long each took.", "sc_decisions"), 6],
+      ], { personal: true }],
+    ],
+  },
+
   "ai-tools": {
     name: "AI tools: what agents use",
     description:
@@ -364,6 +404,7 @@ if (only && !render[only]) {
 for (const backend of only ? [only] : Object.keys(render)) {
   mkdirSync(join(HERE, backend), { recursive: true });
   for (const [slug, d] of Object.entries(dashboards)) {
+    if (d.backends && !d.backends.includes(backend)) continue;
     const out = render[backend](slug, d);
     writeFileSync(join(HERE, backend, `${slug}.json`), JSON.stringify(out, null, 2) + "\n");
     const n = d.sections.reduce((s, [, row]) => s + row.length, 0);
