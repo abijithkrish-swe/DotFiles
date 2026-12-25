@@ -345,7 +345,9 @@ oo_signoz_export() {
       *) dir=$1; shift ;;
     esac
   done
-  [[ $only == ((logs|traces|metrics|rollups)(,|)##) ]] || { print -u2 "oo: --only takes logs, traces, metrics, rollups (comma-separated)"; return 2; }
+  for kind in ${(s:,:)only}; do
+    [[ $kind == (logs|traces|metrics|rollups) ]] || { print -u2 "oo: --only takes logs, traces, metrics, rollups (comma-separated)"; return 2; }
+  done
   dir=${dir:-$OO_IMPORT_ROOT/$(date +%Y%m%d-%H%M%S)}
   [[ -f $q/to-otlp.jq ]] || { print -u2 "oo: no $q (install_copy.sh deploy)"; return 1; }
   _obs_docker_ok && _obs_running $OBS_CH || { print -u2 "oo: SigNoz's ClickHouse isn't running (obs_start)"; return 1; }
