@@ -26,6 +26,19 @@ input=$(cat)
 JQ=$(command -v jq || { [[ -x /usr/bin/jq ]] && echo /usr/bin/jq; } || echo /opt/homebrew/bin/jq)
 [[ -x "$JQ" ]] || exit 0
 
+# Claude Code doesn't pass its settings' env block to hooks (seen 2026-12-26:
+# no agent.config). Read what's missing from this config's settings.json:
+# $CLAUDE_CONFIG_DIR (e.g. myclaude) or ~/.claude; settings.local.json wins.
+cfg_dir=${CLAUDE_CONFIG_DIR:-$HOME/.claude}
+for v in OTEL_RESOURCE_ATTRIBUTES OTEL_EXPORTER_OTLP_ENDPOINT OTEL_EXPORTER_OTLP_PROTOCOL OTEL_EXPORTER_OTLP_HEADERS; do
+  [[ -n "${!v:-}" ]] && continue
+  for f in "$cfg_dir/settings.local.json" "$cfg_dir/settings.json"; do
+    [[ -r "$f" ]] || continue
+    val=$("$JQ" -r --arg k "$v" '.env[$k] // empty' "$f" 2>/dev/null)
+    if [[ -n "$val" ]]; then export "$v=$val"; break; fi
+  done
+done
+
 url=${CLAUDE_FOLDER_OTEL_ENDPOINT:-}
 if [[ -z "$url" ]]; then
   base=${OTEL_EXPORTER_OTLP_ENDPOINT:-http://127.0.0.1:4318}

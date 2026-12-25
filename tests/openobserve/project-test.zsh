@@ -34,6 +34,13 @@ out=$(print -r -- '{"session_id":"h1","cwd":"/Users/x/Personal/Learning/Malayala
 ok "prints nothing (prompt hooks add output to context)" '[[ -z $out ]]'
 print -r -- '{"session_id":"","cwd":"/x"}' | env -i PATH=/usr/bin:/bin CLAUDE_FOLDER_HOOK_SYNC=1 $HOOK
 ok "no session id: exits 0, sends nothing" '[[ $? == 0 ]]'
+# Claude doesn't hand its settings' env to hooks: the hook reads them itself.
+mkdir -p $T/cfgdir
+jq -n --arg u "$U/api/default" --arg h "Authorization=${AUTH// /%20},stream-name=claude" \
+  '{env: {OTEL_EXPORTER_OTLP_ENDPOINT: $u, OTEL_EXPORTER_OTLP_PROTOCOL: "http/json", OTEL_EXPORTER_OTLP_HEADERS: $h, OTEL_RESOURCE_ATTRIBUTES: "agent.config=claude"}}' > $T/cfgdir/settings.json
+jq -n '{env: {OTEL_RESOURCE_ATTRIBUTES: "agent.config=fromlocal"}}' > $T/cfgdir/settings.local.json
+print -r -- '{"session_id":"h2","cwd":"/Users/x/Personal/Learning/Rust","hook_event_name":"SessionStart"}' \
+  | env -i PATH=/usr/bin:/bin HOME=$T CLAUDE_CONFIG_DIR=$T/cfgdir CLAUDE_FOLDER_HOOK_SYNC=1 $HOOK
 
 print "== api_request rows (as Claude Code sends them)"
 _oo_curl -X POST "$U/api/default/claude/_json" -H "Authorization: $AUTH" -H 'Content-Type: application/json' -d "[
@@ -91,6 +98,10 @@ r=$(_oo_curl -X POST "$U/api/default/_search?type=logs" -H "Authorization: $AUTH
   -d "{\"query\":{\"sql\":\"SELECT * FROM \\\"claude\\\" WHERE event_name = 'session_folder' AND session_id = 'h1'\",\"start_time\":$((NOW-86400000000)),\"end_time\":$((NOW+60000000)),\"from\":0,\"size\":5}}" | jq -c '.hits[0]')
 print "   hook record: $r"
 ok "hook record: config, trimmed folder, no prompt" '[[ $(jq -r .agent_config <<< $r) == myclaude && $(jq -r .folder <<< $r) == /Users/x/Personal/Learning/Malayalam && $r != *secret* ]]'
+r=$(_oo_curl -X POST "$U/api/default/_search?type=logs" -H "Authorization: $AUTH" -H 'Content-Type: application/json' \
+  -d "{\"query\":{\"sql\":\"SELECT agent_config, folder FROM \\\"claude\\\" WHERE event_name = 'session_folder' AND session_id = 'h2'\",\"start_time\":$((NOW-86400000000)),\"end_time\":$((NOW+60000000)),\"from\":0,\"size\":5}}" | jq -c '.hits[0]')
+print "   from settings.json: $r"
+ok "no env: endpoint, headers and config read from the config's settings (local wins)" '[[ $(jq -r .agent_config <<< $r) == fromlocal && $(jq -r .folder <<< $r) == */Rust ]]'
 
 print "$pass passed, $fail failed"
 (( fail == 0 ))
