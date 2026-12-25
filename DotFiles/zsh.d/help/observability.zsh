@@ -11,7 +11,10 @@ OpenObserve: native, started by launchd at login (64-openobserve.zsh)
   oo_start / oo_stop / oo_restart          (data kept; settings edits need oo_restart)
   oo_logs [oo|collector]                   follow a log (~/.local/state/openobserve/)
   oo_signoz_copy on|off|status             also send everything to SigNoz (14317)
-  oo_new_token   new collector token (asks the admin login); the old one stops working
+  oo_new_token [--agents]   new token (asks the admin login); the old one stops working
+  oo_setup --agent-token    toolshelf's key (~/.config/toolshelf/openobserve-agents):
+                 agents use telemetry_query / _schema / _config through toolshelf
+                 (queries; read and write dashboards and alerts; never delete)
   oo_uninstall   remove the launchd agents; data and token kept
   UI http://localhost:5080 · data ~/.local/share/openobserve · 2 years kept
   Agents send to 127.0.0.1:4317 (gRPC) / 4318 (HTTP): the OpenTelemetry Collector

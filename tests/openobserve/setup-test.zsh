@@ -56,6 +56,19 @@ ok "new token ingests"          '[[ $(ingest "$NEW" t2) == 200 ]]'
 ok "old token refused"          '[[ $(ingest "$OLD" t3) == 401 ]]'
 ok "wrong admin password refused" '! OO_ADMIN_AUTH="Basic $(_oo_b64 admin@example.com:nope)" _oo_ingest_login >/dev/null 2>&1'
 
+print "== toolshelf's key for agents: a separate service account"
+export OO_AGENT_KEY_FILE=$T/toolshelf/openobserve-agents
+_oo_agent_login > $T/ag.out 2>&1
+ok "agent key created"            '[[ $? == 0 && -s $OO_AGENT_KEY_FILE ]] || { cat $T/ag.out; false }'
+ok "agent key mode 600"           '[[ $(stat -f %Lp $OO_AGENT_KEY_FILE) == 600 ]]'
+AG=$(<$OO_AGENT_KEY_FILE)
+ok "differs from the collector's" '[[ $AG != $(<$OO_AUTH_FILE) ]]'
+ok "agent key works"              '[[ $(ingest "$AG" t4) == 200 ]]'
+_oo_agent_login >/dev/null 2>&1
+ok "renewing it…"                 '[[ $(<$OO_AGENT_KEY_FILE) != $AG ]]'
+ok "…leaves the collector's working" '[[ $(ingest "$(<$OO_AUTH_FILE)" t5) == 200 ]]'
+ok "two service accounts"         '[[ $(curl -sS --noproxy "*" "$(_oo_url)/api/default/service_accounts" -H "Authorization: $OO_ADMIN_AUTH" | jq "(.data // .) | length") == 2 ]]'
+
 print "== collector through run.sh: per-agent streams"
 OO_URL=$(_oo_url)/api/default /bin/sh $OO_CFG/run.sh collector $OC_BIN > $T/oc.log 2>&1 &
 CPID=$!

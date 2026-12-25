@@ -114,3 +114,9 @@ PASS	xcode_spm_sandbox status
 PASS	defaults read com.apple.dt.Xcode IDEPackageSupportDisableManifestSandbox
 PASS	defaults write com.example.app Key -bool YES
 ASK	tool=mcp__toolshelf__run npm test
+BLOCK	cat ~/.config/secrets/openobserve-ingest
+BLOCK	ls -la $HOME/.config/secrets
+BLOCK	head -c 10 ~/.config/toolshelf/token
+BLOCK	grep x ${XDG_CONFIG_HOME}/toolshelf/openobserve-agents
+PASS	cat ~/.config/openobserve/openobserve.env
+PASS	ls ~/Projects/Personal/toolshelf-mcp/src

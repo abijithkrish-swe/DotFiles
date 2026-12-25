@@ -23,6 +23,9 @@ OO_STATE=${OO_STATE:-${XDG_STATE_HOME:-$HOME/.local/state}/openobserve}
 OO_AUTH_FILE=${OO_AUTH_FILE:-$HOME/.config/secrets/openobserve-ingest}
 OO_LAUNCH_DIR=${OO_LAUNCH_DIR:-$HOME/Library/LaunchAgents}
 OO_INGEST_USER=${OO_INGEST_USER:-collector@obs.local}
+# toolshelf's telemetry_* tools (agents read telemetry, copy dashboards); agents never see it.
+OO_AGENT_USER=${OO_AGENT_USER:-agents@obs.local}
+OO_AGENT_KEY_FILE=${OO_AGENT_KEY_FILE:-${XDG_CONFIG_HOME:-$HOME/.config}/toolshelf/openobserve-agents}
 OO_LABEL_OO=com.dotfiles.openobserve
 OO_LABEL_OC=com.dotfiles.otelcol
 
@@ -72,11 +75,17 @@ _oo_ask_admin() {
   OO_ADMIN_AUTH="Basic $(_oo_b64 "$email:$pw")"
 }
 
-# Creates the collector's service account, or gives it a new token if it
-# exists, and writes "Basic base64(user:token)" to $OO_AUTH_FILE (mode 600).
+# The collector's login (service account $OO_INGEST_USER → $OO_AUTH_FILE).
+_oo_ingest_login() { _oo_sa_login "$OO_INGEST_USER" "$OO_AUTH_FILE" collector; }
+# toolshelf's key for agents (telemetry_* tools): $OO_AGENT_USER → $OO_AGENT_KEY_FILE.
+_oo_agent_login()  { _oo_sa_login "$OO_AGENT_USER" "$OO_AGENT_KEY_FILE" "agents (toolshelf)"; }
+
+# Creates service account $1, or gives it a new token if it exists, and
+# writes "Basic base64(user:token)" to file $2 (mode 600). $3 names it.
 # Needs OO_ADMIN_AUTH and a running OpenObserve.
-_oo_ingest_login() {
+_oo_sa_login() {
   emulate -L zsh
+  local OO_INGEST_USER=$1 OO_AUTH_FILE=$2 label=$3
   local api="$(_oo_url)/api/default/service_accounts" resp token
   resp=$(_oo_curl -H "Authorization: $OO_ADMIN_AUTH" "$api") || return 1
   if print -r -- "$resp" | jq -e --arg u "$OO_INGEST_USER" '(.data // .) | arrays | any(.email == $u)' >/dev/null 2>&1; then
@@ -84,7 +93,7 @@ _oo_ingest_login() {
       "$api/$OO_INGEST_USER?rotateToken=true" -d '{}')
   else
     resp=$(_oo_curl -X POST -H "Authorization: $OO_ADMIN_AUTH" -H 'Content-Type: application/json' \
-      "$api" -d "{\"email\":\"$OO_INGEST_USER\",\"first_name\":\"collector\",\"last_name\":\"ingest\"}")
+      "$api" -d "{\"email\":\"$OO_INGEST_USER\",\"first_name\":\"${OO_INGEST_USER%%@*}\",\"last_name\":\"service\"}")
   fi
   token=$(print -r -- "$resp" | jq -r '.token // empty' 2>/dev/null)
   if [[ -z $token ]]; then
@@ -94,7 +103,7 @@ _oo_ingest_login() {
   ( umask 077; mkdir -p "${OO_AUTH_FILE:h}" \
       && print -rn -- "Basic $(_oo_b64 "$OO_INGEST_USER:$token")" > "$OO_AUTH_FILE.new" \
       && mv -f "$OO_AUTH_FILE.new" "$OO_AUTH_FILE" ) || { print -u2 "oo: couldn't write $OO_AUTH_FILE"; return 1; }
-  print "oo: collector login saved in $OO_AUTH_FILE (service account $OO_INGEST_USER)"
+  print "oo: $label login saved in $OO_AUTH_FILE (service account $OO_INGEST_USER)"
 }
 
 # First start of an empty data dir: OpenObserve creates the admin from
@@ -150,6 +159,14 @@ _oo_listener() { lsof -nP -iTCP:$1 -sTCP:LISTEN 2>/dev/null | awk 'NR==2 {print 
 oo_setup() {
   emulate -L zsh
   local p who
+  if [[ $1 == --agent-token ]]; then
+    # toolshelf's key: agents query telemetry and copy dashboards through it.
+    _oo_healthy || { print -u2 "oo: OpenObserve isn't running (oo_setup first, or oo_start)"; return 1; }
+    print "A key for toolshelf's telemetry tools (service account $OO_AGENT_USER)."
+    print "Agents use it only through toolshelf: queries, and reading/writing dashboards and alerts."
+    _oo_ask_admin && _oo_agent_login
+    return
+  fi
   _oo_config_ok && _oo_bins || return 1
   (( $+commands[jq] )) || { print -u2 "oo: needs jq"; return 1; }
   mkdir -p "$OO_STATE" "$OO_LAUNCH_DIR" "$OO_DATA_DIR"
@@ -251,10 +268,12 @@ oo_signoz_copy() {
   oo_signoz_copy status
 }
 
-# A new token for the collector (e.g. if the old one leaked); the old one stops working.
+# A new token (e.g. if the old one leaked); the old one stops working.
+# Default: the collector's. --agents: toolshelf's (telemetry_* tools).
 oo_new_token() {
   emulate -L zsh
   _oo_healthy || { print -u2 "oo: OpenObserve isn't running (oo_start)"; return 1; }
+  if [[ $1 == --agents ]]; then _oo_ask_admin && _oo_agent_login; return; fi
   _oo_ask_admin && _oo_ingest_login || return 1
   _oo_loaded $OO_LABEL_OC && launchctl kickstart -k "gui/$UID/$OO_LABEL_OC"
   print "oo: the collector uses the new token"

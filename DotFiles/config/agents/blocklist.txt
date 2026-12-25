@@ -62,6 +62,13 @@ install\.sh\s+([^;&|\n]*\s)?--register\b ## [always] toolshelf install.sh --regi
 (^|[\s;&|(`])toolshelf_mode\s+(guide|bouncer)\b ## [always] switching guard modes is the user's: ask them to run toolshelf_mode
 (^|[\s;&|(`])(xcode_spm_sandbox\s+(on|off)\b|(\S*/)?defaults\s+(write|delete|import)\s+com\.apple\.dt\.(Xcode|xcodebuild)\b) ## [always] Xcode's settings (e.g. SwiftPM's sandbox) are the user's: ask them to run xcode_spm_sandbox on|off
 
+# --- keys agents must never see --------------------------------------------------
+# ~/.config/secrets (the vault, OpenObserve's collector token) and
+# ~/.config/toolshelf (toolshelf's own token, the keys behind telemetry_*).
+# Any command naming them, reads included: agents use toolshelf's tools, which
+# read the keys themselves. Claude's Read tool is denied there too.
+(\.config|XDG_CONFIG_HOME\}?)/(secrets|toolshelf)\b ## [always] ~/.config/secrets and ~/.config/toolshelf hold keys: agents never read them (use toolshelf's telemetry_* tools; ask the user to check a key)
+
 # --- the rules themselves ------------------------------------------------------
 # Writing (> >> tee cp mv rm ln chmod sed -i perl -i …) to the guardrails, the
 # approved-versions manifest or Claude's settings. Reads (cat, grep, cmp) pass.

@@ -51,7 +51,9 @@
       "Edit(~/.codex/rules/**)",
       "Edit(~/Library/Application Support/Claude/claude_desktop_config.json)",
       "Edit(~/.cursor/mcp.json)",
-      "Read(~/.codex/auth.json)"
+      "Read(~/.codex/auth.json)",
+      "Read(~/.config/secrets/**)",
+      "Read(~/.config/toolshelf/**)"
     ]
   },
   "retired": {

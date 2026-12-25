@@ -53,6 +53,17 @@ agents ──OTLP, no login──▶ collector 127.0.0.1:4317/4318 ──OTLP/HT
   `cursor`, `antigravity`, `toolshelf`, `other`), routed by `service.name`, so
   one agent's data can be moved on its own (home lab). Metrics: one stream per
   metric name (`claude_code_cost_usage`, …).
+- **Agents (read data, copy dashboards):** toolshelf's `telemetry_query`,
+  `telemetry_schema` and `telemetry_config` (OpenObserve and SigNoz
+  adapters). Toolshelf holds the keys: `~/.config/toolshelf/openobserve-agents`
+  (service account `agents@obs.local`, `oo_setup --agent-token`) and
+  `~/.config/toolshelf/signoz-key` (a SigNoz service-account key the user
+  saves). The limits come from the endpoints toolshelf calls: search
+  (SigNoz: one SELECT, no file or network table functions), and list, get and
+  put for dashboards and alerts. No deletes. Calls are logged to
+  `~/.local/state/toolshelf/observability.jsonl`. Agents can't read either
+  folder of keys: the guard blocks commands naming `~/.config/secrets` or
+  `~/.config/toolshelf`, and Claude's Read tool is denied there.
 - **Device:** the collector adds `device` to every record (the short host name,
   or `OBS_DEVICE`), so several machines can feed one OpenObserve. An app that
   sets `device` itself keeps its value. Telling agents apart needs no token
