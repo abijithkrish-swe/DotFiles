@@ -11,7 +11,9 @@
 #                 copied to each folder in $OBS_BACKUP_DIRS (set in ~/.zshrc.local)
 #   obs_restore D replace SigNoz's data with backup folder D (asks first)
 #
-# UI http://localhost:18080 (port set in the casting's patch) · OTLP gRPC localhost:4317 · OTLP HTTP localhost:4318
+# UI http://localhost:18080 · OTLP gRPC localhost:14317 · HTTP localhost:14318 (ports
+# set in the casting's patch). Agents send to 4317/4318: the collector in front of
+# OpenObserve (64-openobserve.zsh) owns those and copies to SigNoz with oo_signoz_copy on.
 # Input:  ~/.config/signoz/casting.yaml (dotfiles: DotFiles/config/signoz/), every
 #         image pinned by digest, telemetry to SigNoz off.
 # Output: ~/.local/share/signoz/pours/ (generated; never edit, re-forge instead).
@@ -34,6 +36,7 @@ export ANTIGRAVITY_OTEL_RESOURCE_ATTRIBUTES=agent.config=antigravity
 OBS_CASTING="${XDG_CONFIG_HOME:-$HOME/.config}/signoz/casting.yaml"
 OBS_HOME="${XDG_DATA_HOME:-$HOME/.local/share}/signoz"
 OBS_COMPOSE="$OBS_HOME/pours/deployment/compose.yaml"
+OBS_SIGNOZ_OTLP_HTTP=${OBS_SIGNOZ_OTLP_HTTP:-14318}   # SigNoz's own ingester (casting patch)
 
 _obs_docker_ok() {
   (( $+commands[docker] )) || { print -u2 "obs: docker CLI not found"; return 1; }
@@ -47,15 +50,15 @@ _obs_ui_port() {
   p=$(grep -oE '"?[0-9]+:8080"?' "$OBS_COMPOSE" 2>/dev/null | head -1 | tr -d '"')
   print -r -- "${${p%%:*}:-18080}"
 }
-# SigNoz configures collectors (and so opens OTLP 4317/4318) only once an
+# SigNoz configures collectors (and so opens OTLP 14317/14318) only once an
 # organization exists, i.e. after the first account is created in the UI.
 _obs_needs_signup() { docker logs --since 5m signoz-signoz-0 2>&1 | grep -q 'cannot create agent without orgId'; }
 _obs_signup_hint() {
   # only while OTLP is closed: old log lines linger after the account exists
-  curl -sS --noproxy '*' -o /dev/null -m 3 http://localhost:4318/ 2>/dev/null && return 0
+  curl -sS --noproxy '*' -o /dev/null -m 3 http://localhost:$OBS_SIGNOZ_OTLP_HTTP/ 2>/dev/null && return 0
   _obs_needs_signup || return 0
   print "!!  First run: create the admin account at http://localhost:$(_obs_ui_port) (stored locally)."
-  print "    Until then SigNoz doesn't configure the collector, so OTLP on 4317/4318 isn't open."
+  print "    Until then SigNoz doesn't configure the collector, so OTLP on 14317/14318 isn't open."
 }
 
 obs_forge() {
@@ -120,7 +123,7 @@ obs_start() {
     printf '.'; sleep 3
   done
   (( i == 60 )) && print " — not answering yet (obs_status, obs_logs signoz-signoz-0)"
-  print "UI   http://localhost:$(_obs_ui_port)\nOTLP grpc localhost:4317 · http localhost:4318"
+  print "UI   http://localhost:$(_obs_ui_port)\nOTLP grpc localhost:14317 · http localhost:14318 (agents: 4317/4318 via oo_signoz_copy on)"
   sleep 5; _obs_signup_hint
 }
 
@@ -136,10 +139,10 @@ obs_status() {
   else
     print "UI: not answering"
   fi
-  if curl -sS --noproxy '*' -o /dev/null -m 3 http://localhost:4318/ 2>/dev/null; then
-    print "OTLP: http localhost:4318 answering"
+  if curl -sS --noproxy '*' -o /dev/null -m 3 http://localhost:$OBS_SIGNOZ_OTLP_HTTP/ 2>/dev/null; then
+    print "OTLP: http localhost:$OBS_SIGNOZ_OTLP_HTTP answering"
   else
-    print "OTLP: http localhost:4318 not answering"
+    print "OTLP: http localhost:$OBS_SIGNOZ_OTLP_HTTP not answering"
   fi
   _obs_signup_hint
 }

@@ -1,0 +1,15 @@
+# Added by run.sh after collector.yaml while `oo_signoz_copy on`: SigNoz
+# gets a copy of everything (its ingester moved to 14317/14318 so this
+# collector can own 4317/4318). Pipelines here replace the same-named ones'
+# exporter lists. Remove with `oo_signoz_copy off` once SigNoz is retired.
+exporters:
+  otlp_grpc/signoz:
+    endpoint: "127.0.0.1:14317"
+    tls: { insecure: true }
+    retry_on_failure: { enabled: true, max_elapsed_time: 60s }
+    sending_queue: { enabled: true, batch: { flush_timeout: 2s } }
+service:
+  pipelines:
+    logs/in:   { receivers: [otlp], exporters: [routing/logs, otlp_grpc/signoz] }
+    traces/in: { receivers: [otlp], exporters: [routing/traces, otlp_grpc/signoz] }
+    metrics:   { receivers: [otlp], exporters: [otlp_http/metrics, otlp_grpc/signoz] }

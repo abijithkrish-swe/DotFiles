@@ -1,0 +1,81 @@
+# OpenTelemetry Collector in front of OpenObserve. Deployed to
+# ~/.config/openobserve/; started by launchd through run.sh (oo_setup).
+#
+# Every agent keeps sending to 127.0.0.1:4317 (gRPC) / 4318 (HTTP), no login.
+# This adds OpenObserve's login (OO_AUTH, read by run.sh from
+# ~/.config/secrets/openobserve-ingest) and sends:
+#   logs, traces → one stream per agent, by service.name:
+#     claude-code → claude · codex* → codex · cursor → cursor
+#     antigravity-cli → antigravity · toolshelf → toolshelf · anything else → other
+#   metrics      → OpenObserve makes one stream per metric name
+#                  (claude_code_cost_usage, codex_turn_token_usage_…), so they
+#                  are per agent already.
+# Per-agent streams let one agent's data be copied out on its own (home lab).
+# With oo_signoz_copy on, run.sh adds collector-signoz-copy.yaml: SigNoz
+# gets a copy too, on 14317, while the two are compared.
+# Docs/Observability.md, "OpenObserve".
+
+receivers:
+  otlp:
+    protocols:
+      grpc: { endpoint: "127.0.0.1:${env:OBS_OTLP_GRPC_PORT:-4317}" }
+      http: { endpoint: "127.0.0.1:${env:OBS_OTLP_HTTP_PORT:-4318}" }
+
+connectors:
+  # One table serves logs and traces (a routing connector is per signal type,
+  # so there are two with the same rules).
+  routing/logs: &routes
+    default_pipelines: [logs/other]
+    table:
+      - { condition: 'resource.attributes["service.name"] == "claude-code"',             pipelines: [logs/claude] }
+      - { condition: 'IsMatch(resource.attributes["service.name"], "^codex")',           pipelines: [logs/codex] }
+      - { condition: 'resource.attributes["service.name"] == "cursor"',                  pipelines: [logs/cursor] }
+      - { condition: 'resource.attributes["service.name"] == "antigravity-cli"',         pipelines: [logs/antigravity] }
+      - { condition: 'resource.attributes["service.name"] == "toolshelf"',               pipelines: [logs/toolshelf] }
+  routing/traces:
+    default_pipelines: [traces/other]
+    table:
+      - { condition: 'resource.attributes["service.name"] == "claude-code"',             pipelines: [traces/claude] }
+      - { condition: 'IsMatch(resource.attributes["service.name"], "^codex")',           pipelines: [traces/codex] }
+      - { condition: 'resource.attributes["service.name"] == "cursor"',                  pipelines: [traces/cursor] }
+      - { condition: 'resource.attributes["service.name"] == "antigravity-cli"',         pipelines: [traces/antigravity] }
+      - { condition: 'resource.attributes["service.name"] == "toolshelf"',               pipelines: [traces/toolshelf] }
+
+exporters:
+  # Batching and retries in the exporter (the batch processor is deprecated).
+  # If OpenObserve is down, up to 5 minutes of data waits in memory.
+  otlp_http/metrics: &oo
+    endpoint: "${env:OO_URL:-http://127.0.0.1:5080/api/default}"
+    headers: { Authorization: "${env:OO_AUTH}" }
+    retry_on_failure: { enabled: true, max_elapsed_time: 300s }
+    sending_queue:
+      enabled: true
+      batch: { flush_timeout: 2s }
+  otlp_http/claude:      { <<: *oo, headers: { Authorization: "${env:OO_AUTH}", stream-name: claude } }
+  otlp_http/codex:       { <<: *oo, headers: { Authorization: "${env:OO_AUTH}", stream-name: codex } }
+  otlp_http/cursor:      { <<: *oo, headers: { Authorization: "${env:OO_AUTH}", stream-name: cursor } }
+  otlp_http/antigravity: { <<: *oo, headers: { Authorization: "${env:OO_AUTH}", stream-name: antigravity } }
+  otlp_http/toolshelf:   { <<: *oo, headers: { Authorization: "${env:OO_AUTH}", stream-name: toolshelf } }
+  otlp_http/other:       { <<: *oo, headers: { Authorization: "${env:OO_AUTH}", stream-name: other } }
+
+service:
+  # The collector's own logs go to launchd's log file; no metrics port (8888).
+  telemetry:
+    logs: { level: warn }
+    metrics: { level: none }
+  pipelines:
+    logs/in:           { receivers: [otlp], exporters: [routing/logs] }
+    logs/claude:       { receivers: [routing/logs], exporters: [otlp_http/claude] }
+    logs/codex:        { receivers: [routing/logs], exporters: [otlp_http/codex] }
+    logs/cursor:       { receivers: [routing/logs], exporters: [otlp_http/cursor] }
+    logs/antigravity:  { receivers: [routing/logs], exporters: [otlp_http/antigravity] }
+    logs/toolshelf:    { receivers: [routing/logs], exporters: [otlp_http/toolshelf] }
+    logs/other:        { receivers: [routing/logs], exporters: [otlp_http/other] }
+    traces/in:          { receivers: [otlp], exporters: [routing/traces] }
+    traces/claude:      { receivers: [routing/traces], exporters: [otlp_http/claude] }
+    traces/codex:       { receivers: [routing/traces], exporters: [otlp_http/codex] }
+    traces/cursor:      { receivers: [routing/traces], exporters: [otlp_http/cursor] }
+    traces/antigravity: { receivers: [routing/traces], exporters: [otlp_http/antigravity] }
+    traces/toolshelf:   { receivers: [routing/traces], exporters: [otlp_http/toolshelf] }
+    traces/other:       { receivers: [routing/traces], exporters: [otlp_http/other] }
+    metrics:           { receivers: [otlp], exporters: [otlp_http/metrics] }

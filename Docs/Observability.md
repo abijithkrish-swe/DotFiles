@@ -1,11 +1,54 @@
-# Observability: AI usage in self-hosted SigNoz
+# Observability: AI usage in OpenObserve (and SigNoz, until it's retired)
 
 What gets measured, where it goes, and **why each setting is what it is**, so
 it can be changed later on purpose. Everything stays on this Mac.
 
-- **Stack:** SigNoz on Colima (`obs_start`, `devhelp observability`).
-- **UI:** `http://localhost:18080`.
-- **OTLP:** gRPC `127.0.0.1:4317`, HTTP `127.0.0.1:4318`.
+- **Stack:** OpenObserve, native, behind an OpenTelemetry Collector (`oo_setup`,
+  `oo_status`). SigNoz on Colima (`obs_start`) runs beside it during the move.
+- **UI:** OpenObserve `http://localhost:5080`; SigNoz `http://localhost:18080`.
+- **OTLP (what every agent sends to):** gRPC `127.0.0.1:4317`, HTTP `127.0.0.1:4318`,
+  the collector. SigNoz's own ingester moved to 14317/14318.
+- `devhelp observability`.
+
+## OpenObserve (2026-12-25)
+
+Why: SigNoz needs ClickHouse, Keeper, Postgres and its collector in the Colima
+VM (~2.5 GB). OpenObserve is one native program that stores Parquet files.
+
+**What runs** (both components in the manifest, started by launchd at login
+from plists `oo_setup` writes, `com.dotfiles.openobserve` / `com.dotfiles.otelcol`):
+
+```
+agents ──OTLP, no login──▶ collector 127.0.0.1:4317/4318 ──OTLP/HTTP + login──▶ OpenObserve 127.0.0.1:5080
+                                   └── oo_signoz_copy on ──▶ SigNoz 14317 (during the comparison)
+```
+
+- **Edition:** open source, AGPL-3.0, run unmodified (no obligations for local
+  use). Downloaded from downloads.openobserve.ai; checksum in the manifest. The
+  binary is ad-hoc signed, not notarized.
+- **Settings:** `DotFiles/config/openobserve/openobserve.env`: `127.0.0.1` only;
+  telemetry, usage reports and `/metrics` off; 730-day retention; records up to
+  2 years old accepted (for the SigNoz history); memtables capped at 256 MB.
+- **Login:** OpenObserve refuses unauthenticated data (401), even on localhost.
+  The open-source edition has service accounts: `oo_setup` creates
+  `collector@obs.local` and stores `Basic base64(user:token)` in
+  `~/.config/secrets/openobserve-ingest` (mode 600), which only `run.sh`
+  reads. Every account has full access in this edition (no roles), so treat
+  the token like the admin password; `oo_new_token` replaces it. The admin
+  password is asked once and never stored.
+- **Streams:** logs and traces go to one stream per agent (`claude`, `codex`,
+  `cursor`, `antigravity`, `toolshelf`, `other`), routed by `service.name`, so
+  one agent's data can be moved on its own (home lab). Metrics: one stream per
+  metric name (`claude_code_cost_usage`, …).
+- **How OTLP lands** (tested with 1.3.0): attributes and resource attributes
+  become columns with dots as underscores (`agent.config` → `agent_config`,
+  `session.id` → `session_id`); traces prefix resource attributes with
+  `service_` (`service_agent_config`). Metric rows keep `value`,
+  `aggregation_temporality` (cumulative or delta) and `is_monotonic`;
+  histograms become `<name>_bucket` (with `le`), `_count` and `_sum`.
+  SQL is Apache DataFusion; `histogram(_timestamp, '1 day')` buckets by time.
+- **Tests:** `tests/openobserve/setup-test.zsh` (through toolshelf with tools
+  `openobserve` and `otelcol`): first run, token rotation, per-agent routing.
 
 ## Goals
 

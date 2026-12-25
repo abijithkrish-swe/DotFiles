@@ -52,6 +52,21 @@ spec:
         - op: replace
           path: /services/signoz-signoz-0/ports/0
           value: "18080:8080"
+        # OTLP on 14317/14318: the OpenTelemetry Collector in front of
+        # OpenObserve owns 4317/4318 (64-openobserve.zsh) and sends SigNoz a
+        # copy while `oo_signoz_copy on`. Agents keep sending to 4317/4318.
+        - op: test
+          path: /services/ingester/ports/0
+          value: "4317:4317"
+        - op: replace
+          path: /services/ingester/ports/0
+          value: "14317:4317"
+        - op: test
+          path: /services/ingester/ports/1
+          value: "4318:4318"
+        - op: replace
+          path: /services/ingester/ports/1
+          value: "14318:4318"
     # ClickHouse is sized for a server by default: up to 90% of the VM's RAM
     # (~7 GB of Colima's 8) and a 5 GB mark cache, so over days it grew toward
     # the whole VM. The data is small (~350 MB on disk, Dec 2026). Caps:

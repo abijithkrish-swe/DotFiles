@@ -1,8 +1,28 @@
 # --- observability help module ------------------------------------------------
 _devhelp_observability() {
 cat <<'EOF2'
-observability — self-hosted SigNoz on Colima (local only)
-=========================================================
+observability — OpenObserve (native) and SigNoz on Colima (local only)
+=====================================================================
+
+OpenObserve: native, started by launchd at login (64-openobserve.zsh)
+  oo_setup       first run: asks the admin login once (never stored), makes the
+                 collector's service account + token, installs both launchd agents
+  oo_status      both services, memory, who holds 4317/4318, disk, token
+  oo_start / oo_stop / oo_restart          (data kept; settings edits need oo_restart)
+  oo_logs [oo|collector]                   follow a log (~/.local/state/openobserve/)
+  oo_signoz_copy on|off|status             also send everything to SigNoz (14317)
+  oo_new_token   new collector token (asks the admin login); the old one stops working
+  oo_uninstall   remove the launchd agents; data and token kept
+  UI http://localhost:5080 · data ~/.local/share/openobserve · 2 years kept
+  Agents send to 127.0.0.1:4317 (gRPC) / 4318 (HTTP): the OpenTelemetry Collector
+  adds the login (~/.config/secrets/openobserve-ingest) and splits logs and traces
+  into one stream per agent: claude, codex, cursor, antigravity, toolshelf, other.
+  Metrics: one stream per metric (claude_code_cost_usage …). Settings:
+  ~/.config/openobserve/openobserve.env (127.0.0.1 only, no telemetry, memory caps).
+  Switching over: deploy · obs_forge && obs_start (SigNoz moves to 14317/14318) ·
+  oo_setup · oo_signoz_copy on (compare both) · later oo_signoz_copy off, obs_stop.
+
+SigNoz
 
   obs_start      start (forges first if needed); waits for the UI
   obs_status     containers, UI and OTLP health, first-run hints
@@ -26,14 +46,15 @@ History (Docs/Observability.md, "Keeping history")
   Read rollups with FINAL:  SELECT day, agent, sum(cost_usd) FROM rollup.usage_daily FINAL GROUP BY ALL
 
   UI   http://localhost:18080   (port: the patch at the end of the casting)
-  OTLP  gRPC localhost:4317 · HTTP localhost:4318   (what apps send telemetry to)
+  OTLP  gRPC localhost:14317 · HTTP localhost:14318 (SigNoz's own; apps send to
+        4317/4318, the collector above, which copies here with oo_signoz_copy on)
 
 AI-usage telemetry (Claude Code → here): every setting and why, in
 Docs/Observability.md. Change them in claude-settings.json → env, then
   sh install_copy.sh agents   and restart sessions.
 
 First run: create the admin account in the UI. SigNoz only configures its
-collector once an organization exists; until then 4317/4318 don't answer.
+collector once an organization exists; until then 14317/14318 don't answer.
 
 What runs (6 containers; ClickHouse capped at 2.5 GB by the casting)
   ingester          SigNoz's OpenTelemetry collector: receives OTLP, writes ClickHouse
