@@ -7,7 +7,7 @@
   "is_real_time": false,
   "query_condition": {
     "type": "sql",
-    "sql": "SELECT agent_config, count(*) AS hits FROM \"claude\" WHERE event_name = 'api_error' AND lower(error) LIKE '%rate limit%' GROUP BY agent_config"
+    "sql": "SELECT agent_config, count(*) AS hits FROM \"claude\" WHERE event_name = 'api_error' AND (lower(error) LIKE '%rate limit%' OR lower(error) LIKE '%rate_limit%') GROUP BY agent_config"
   },
   "trigger_condition": {
     "period": 60,

@@ -16,8 +16,11 @@
 #   OTEL_EXPORTER_OTLP_ENDPOINT + /v1/logs, where gRPC on :4317 becomes
 #   OTLP/HTTP on :4318 (a collector serves both).
 #   OTEL_EXPORTER_OTLP_HEADERS, then OTEL_EXPORTER_OTLP_LOGS_HEADERS (k=v,k=v;
-#   %20 decoded; the logs value wins for the same key), the way Claude merges
-#   them: e.g. Authorization for all signals, stream-name only for logs.
+#   the logs value wins for the same key), the way Claude merges them: e.g.
+#   Authorization for all signals, stream-name only for logs. Write a real
+#   space ("Authorization=Basic …"): Claude Code 2.1.358 sends %20 as is, so
+#   the server refuses it (this hook would still decode it, and look fine).
+#   Headers reach curl on stdin (-K -), so the login isn't in the process list.
 #   CLAUDE_FOLDER_OTEL_ENDPOINT overrides the logs URL. CLAUDE_FOLDER_OTEL=off
 #   turns the hook off.
 # Prints nothing: UserPromptSubmit output would be added to Claude's context.
@@ -31,7 +34,7 @@ JQ=$(command -v jq || { [[ -x /usr/bin/jq ]] && echo /usr/bin/jq; } || echo /opt
 
 # Claude Code doesn't pass its settings' env block to hooks (seen 2026-12-26:
 # no agent.config). Read what's missing from this config's settings.json:
-# $CLAUDE_CONFIG_DIR (e.g. myclaude) or ~/.claude; settings.local.json wins.
+# $CLAUDE_CONFIG_DIR (a second Claude config) or ~/.claude; settings.local.json wins.
 cfg_dir=${CLAUDE_CONFIG_DIR:-$HOME/.claude}
 for v in OTEL_RESOURCE_ATTRIBUTES OTEL_EXPORTER_OTLP_ENDPOINT OTEL_EXPORTER_OTLP_PROTOCOL OTEL_EXPORTER_OTLP_HEADERS \
          OTEL_EXPORTER_OTLP_LOGS_ENDPOINT OTEL_EXPORTER_OTLP_LOGS_HEADERS; do
@@ -52,8 +55,9 @@ if [[ -z "$url" ]]; then
 fi
 
 # Shared headers first, then logs-only ones; a logs key replaces a shared one.
-# (macOS /bin/bash is 3.2: no associative arrays.)
-headers=(-H 'Content-Type: application/json')
+# (macOS /bin/bash is 3.2: no associative arrays.) They're collected as curl
+# config lines (header = "K: V") and passed on stdin, not as arguments.
+hcfg='header = "Content-Type: application/json"'$'\n'
 logs_keys=","
 IFS=',' read -r -a lpairs <<<"${OTEL_EXPORTER_OTLP_LOGS_HEADERS:-}"
 for kv in "${lpairs[@]}"; do [[ "$kv" == *=* ]] && logs_keys+="$(tr 'A-Z' 'a-z' <<<"${kv%%=*}" | tr -d ' '),"; done
@@ -63,7 +67,8 @@ add_header() {  # k=v [skip-if-in-logs]
   [[ "$kv" == *=* ]] || return 0
   k=$(tr -d ' ' <<<"${kv%%=*}"); v=${kv#*=}
   if [[ -n "${2:-}" && "$logs_keys" == *",$(tr 'A-Z' 'a-z' <<<"$k"),"* ]]; then return 0; fi
-  headers+=(-H "$k: ${v//%20/ }")
+  v=${v//%20/ }; v=${v//\\/\\\\}; v=${v//\"/\\\"}   # curl config quoting
+  hcfg+="header = \"$k: $v\""$'\n'
 }
 for kv in "${gpairs[@]}"; do add_header "$kv" skip; done
 for kv in "${lpairs[@]}"; do add_header "$kv"; done
@@ -90,6 +95,6 @@ payload=$("$JQ" -c --arg ts "$(date +%s)000000000" --arg res "${OTEL_RESOURCE_AT
 ' <<<"$input" 2>/dev/null)
 [[ -n "$payload" ]] || exit 0
 
-send() { /usr/bin/curl -s -o /dev/null --noproxy '*' -m 2 "${headers[@]}" --data-binary "$payload" "$url" >/dev/null 2>&1; }
+send() { printf '%s' "$hcfg" | /usr/bin/curl -K - -s -o /dev/null --noproxy '*' -m 2 --data-binary "$payload" "$url" >/dev/null 2>&1; }
 if [[ -n "${CLAUDE_FOLDER_HOOK_SYNC:-}" ]]; then send; else ( send & ) >/dev/null 2>&1; fi
 exit 0

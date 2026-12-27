@@ -13,7 +13,7 @@ STAGE=$OUT/openobserve-claude-kit
 rm -rf "$STAGE" "$OUT/openobserve-claude-kit.zip"
 mkdir -p "$STAGE/hooks" "$STAGE/openobserve" "$STAGE/dashboards"
 
-cp "$KIT/README.md" "$KIT/claude-settings.example.json" "$KIT/lookup.sh" "$STAGE/"
+cp "$KIT/README.md" "$KIT/claude-settings.example.json" "$KIT/lookup.sh" "$KIT/set-token.sh" "$STAGE/"
 cp "$KIT/openobserve/run.sh" "$KIT/openobserve/com.openobserve.server.plist" "$STAGE/openobserve/"
 cp "$REPO/DotFiles/config/agents/claude-folder-hook.sh" "$STAGE/hooks/"
 cp "$REPO/DotFiles/config/dashboards/openobserve-kit/ai-spend.json" "$STAGE/dashboards/"
@@ -26,7 +26,7 @@ cp "$REPO/DotFiles/config/dashboards/openobserve-kit/ai-spend.json" "$STAGE/dash
 printf 'folder,project\n/nonexistent,\n' > "$STAGE/project_lookup.csv"
 # The hook's comments point at this repo's docs; the README covers it in the kit.
 sed -i '' 's|Docs/Observability.md, "Project names".|README.md, "Naming projects".|' "$STAGE/hooks/claude-folder-hook.sh"
-chmod +x "$STAGE/lookup.sh" "$STAGE/hooks/claude-folder-hook.sh" "$STAGE/openobserve/run.sh"
+chmod +x "$STAGE/lookup.sh" "$STAGE/set-token.sh" "$STAGE/hooks/claude-folder-hook.sh" "$STAGE/openobserve/run.sh"
 
 ( cd "$OUT" && zip -qr -X openobserve-claude-kit.zip openobserve-claude-kit )
 echo "kit: $OUT/openobserve-claude-kit.zip"

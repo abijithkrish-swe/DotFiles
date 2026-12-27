@@ -18,12 +18,14 @@ sh $R/Kits/openobserve-claude/build.sh > $T/build.out 2>&1
 ok "build.sh made the zip"               '[[ -f $R/Kits/openobserve-claude/dist/openobserve-claude-kit.zip ]] || { cat $T/build.out; false }'
 ( cd $T && unzip -q $R/Kits/openobserve-claude/dist/openobserve-claude-kit.zip )
 K=$T/openobserve-claude-kit
-for f in README.md claude-settings.example.json lookup.sh project_lookup.csv hooks/claude-folder-hook.sh openobserve/run.sh openobserve/openobserve.env openobserve/com.openobserve.server.plist dashboards/ai-spend.json; do
+for f in README.md claude-settings.example.json lookup.sh set-token.sh project_lookup.csv hooks/claude-folder-hook.sh openobserve/run.sh openobserve/openobserve.env openobserve/com.openobserve.server.plist dashboards/ai-spend.json; do
   ok "kit has $f" '[[ -s $K/$f ]]'
 done
-ok "scripts are executable"              '[[ -x $K/lookup.sh && -x $K/hooks/claude-folder-hook.sh && -x $K/openobserve/run.sh ]]'
+ok "scripts are executable"              '[[ -x $K/lookup.sh && -x $K/set-token.sh && -x $K/hooks/claude-folder-hook.sh && -x $K/openobserve/run.sh ]]'
 ok "settings example is valid JSON"      'jq empty $K/claude-settings.example.json'
+ok "no %20 in the settings, no Basic%20 in the README" '! grep -q "%20" $K/claude-settings.example.json && ! grep -q "Basic%20" $K/README.md'
 ok "env has the kit header, not ours"    '! grep -q oo_restart $K/openobserve/openobserve.env && grep -q ZO_TELEMETRY=false $K/openobserve/openobserve.env'
+ok "nothing points outside the kit"      '! grep -n -i -E "Docs/|oo_[a-z]|signoz|myclaude|toolshelf" $K/openobserve/openobserve.env $K/hooks/claude-folder-hook.sh'
 ok "no Waiting tab in the kit dashboard" '[[ $(jq -r "[.tabs[].name] | join(\",\")" $K/dashboards/ai-spend.json) == Spend,Context,Limits ]]'
 ok "plist is valid"                      'plutil -lint -s $K/openobserve/com.openobserve.server.plist'
 
@@ -44,17 +46,27 @@ print "== service account (step 4)"
 tok=$(C -X POST $U/api/default/service_accounts -H "Authorization: $ADMIN" -H 'Content-Type: application/json' \
   -d '{"email":"claude@obs.local","first_name":"claude","last_name":"service"}' | jq -r '.token // empty')
 ok "service account token"               '[[ -n $tok ]]'
-B64=$(printf '%s' "claude@obs.local:$tok" | base64)
 
-print "== settings (step 5)"
+print "== settings (step 5): merge, then set-token.sh"
 mkdir -p $T/home/.claude/hooks
 cp $K/hooks/claude-folder-hook.sh $T/home/.claude/hooks/
-sed -e "s|PASTE_BASE64_HERE|$B64|" -e "s|PASTE_DEVICE_NAME|test-mbp|" -e "s|127.0.0.1:5080|127.0.0.1:$P|g" \
+sed -e "s|PASTE_DEVICE_NAME|test-mbp|" -e "s|127.0.0.1:5080|127.0.0.1:$P|g" \
   $K/claude-settings.example.json > $T/home/.claude/settings.json
 S=$T/home/.claude/settings.json
+ST=(env HOME=$T/home OO_URL=$U $K/set-token.sh)
+before=$(shasum $S)
+printf 'claude@obs.local\nnot-the-token\n' | $ST > $T/st-bad.out 2>&1; rc=$?
+ok "set-token.sh: a wrong token is refused, settings untouched" '[[ $rc != 0 && $(shasum $S) == $before ]] && grep -q "HTTP 401" $T/st-bad.out || { cat $T/st-bad.out; false }'
+printf 'claude@obs.local\n%s\n' "$tok" | $ST > $T/st.out 2>&1; rc=$?
+ok "set-token.sh: verified and saved"   '[[ $rc == 0 ]] && grep -q "verified and saved" $T/st.out || { cat $T/st.out; false }'
+ok "set-token.sh: token never printed"   '! grep -qF -- "$tok" $T/st.out $T/st-bad.out'
+h=$(jq -r .env.OTEL_EXPORTER_OTLP_HEADERS $S)
+ok "header has a real space, no %20"     '[[ $h == "Authorization=Basic "* && $h != *%20* ]]'
+ok "settings private (600), backup kept" '[[ $(stat -f %Lp $S) == 600 && -f $S.bak ]]'
 envv() { jq -r --arg k $1 '.env[$k] // empty' $S; }
-# Headers Claude sends for one signal: the shared ones, then that signal's (docs: merged).
-hdrs() { local kv; for kv in ${(s:,:)$(envv OTEL_EXPORTER_OTLP_HEADERS)} ${(s:,:)$(envv OTEL_EXPORTER_OTLP_${1}_HEADERS)}; do print -r -- "-H"; print -r -- "${kv%%=*}: ${${kv#*=}//\%20/ }"; done; }
+# Headers Claude Code sends for one signal: the shared ones, then that
+# signal's, each value exactly as written (Claude 2.1.358 doesn't decode %20).
+hdrs() { local kv; for kv in ${(s:,:)$(envv OTEL_EXPORTER_OTLP_HEADERS)} ${(s:,:)$(envv OTEL_EXPORTER_OTLP_${1}_HEADERS)}; do print -r -- "-H"; print -r -- "${kv%%=*}: ${kv#*=}"; done; }
 send() {  # SIGNAL body
   C -o /dev/null -w '%{http_code}' -X POST "$(envv OTEL_EXPORTER_OTLP_${1}_ENDPOINT)" -H 'Content-Type: application/json' ${(f)"$(hdrs $1)"} -d "$2"
 }
@@ -91,6 +103,10 @@ code=$(send METRICS "{\"resourceMetrics\":[{\"resource\":$res,\"scopeMetrics\":[
 ok "metrics accepted ($code)"            '[[ $code == 200 ]]'
 code=$(send TRACES "{\"resourceSpans\":[{\"resource\":$res,\"scopeSpans\":[{\"spans\":[{\"traceId\":\"5b8efff798038103d269b633813fc60c\",\"spanId\":\"eee19b7ec3c1b174\",\"name\":\"claude_code.llm_request\",\"kind\":1,\"startTimeUnixNano\":\"$NS\",\"endTimeUnixNano\":\"$((NS+2000000000))\",\"status\":{}}]}]}]}")
 ok "traces accepted ($code)"             '[[ $code == 200 ]]'
+# The old kit's form, sent as Claude sends it: refused. (Why the README says real space.)
+code=$(C -o /dev/null -w '%{http_code}' -X POST "$(envv OTEL_EXPORTER_OTLP_LOGS_ENDPOINT)" -H 'Content-Type: application/json' \
+  -H "Authorization: ${${h#*=}/ /%20}" -H 'stream-name: claude' -d '{"resourceLogs":[]}')
+ok "a %20 header, sent as is, gets 401 ($code)" '[[ $code == 401 ]]'
 
 print "== folder hook: Claude strips OTEL_*, so only HOME and the event"
 print -r -- '{"session_id":"s1","cwd":"/Users/x/work/notes","hook_event_name":"UserPromptSubmit","prompt":"secret text"}' \
@@ -101,6 +117,12 @@ print "== naming a folder"
 ok "lookup.sh add (login read from settings.json)" '[[ $($L add /Users/x/work/notes "Team notes") == *Saved* ]]'
 sleep 5
 ok "lookup.sh list"                      '[[ $($L list) == "/Users/x/work/notes	Team notes" ]]'
+env HOME=$T/home OO_URL=http://127.0.0.1:1 $K/lookup.sh add /tmp/x y >/dev/null 2>&1; rc=$?
+ok "lookup.sh add fails (exit $rc) when nothing is saved" '[[ $rc != 0 ]]'
+print '{"env":{"OTEL_EXPORTER_OTLP_HEADERS":"Authorization=Basic d3Jvbmc6d3Jvbmc="}}' > $T/home/.claude/settings.local.json
+env HOME=$T/home OO_URL=$U $K/lookup.sh add /tmp/x y >/dev/null 2>&1; rc=$?
+ok "lookup.sh reads settings.local.json first (its wrong login: exit $rc)" '[[ $rc != 0 ]]'
+rm $T/home/.claude/settings.local.json
 
 print "== streams"
 streams() { C "$U/api/default/streams?type=$1" -H "Authorization: $ADMIN" | jq -r '[.list[].name] | sort | join(",")'; }

@@ -2,10 +2,12 @@
 -- Each rate-limit error with that config's use in the 5 hours before it.
 -- OpenObserve reads only the selected range, so a hit near its start counts
 -- less than 5 hours: widen the range by 5 h for exact numbers.
+-- Any case of "rate limit", and the API's rate_limit_error type.
 WITH hits AS (
   SELECT _timestamp AS hit_ts, agent_config, anthropic_plan AS plan, model
   FROM "claude"
-  WHERE event_name = 'api_error' AND error LIKE '%rate limit%'
+  WHERE event_name = 'api_error'
+    AND (lower(error) LIKE '%rate limit%' OR lower(error) LIKE '%rate_limit%')
 ),
 reqs AS (
   SELECT _timestamp AS ts, agent_config, cost_usd AS cost, output_tokens
