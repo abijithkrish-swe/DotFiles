@@ -1,0 +1,71 @@
+#!/bin/sh
+# Runs INSIDE the Debian 13 test container (see debian-test.sh), as user ak
+# with an empty /home/ak: deploys the repo tarball at /repo.tar into that
+# home, then checks a login shell and the Linux-specific settings.
+# Prints "ok"/"XX" lines and a summary; exit 1 on any XX.
+# MODE=baseline only reports (for comparing with main), no pass/fail.
+ok=0 bad=0
+check() { if eval "$2" >/dev/null 2>&1; then ok=$((ok+1)); echo "ok  $1"; else bad=$((bad+1)); echo "XX  $1"; fi; }
+
+mkdir -p "$HOME/r" && tar -xf /tmp/repo.tar -C "$HOME/r"
+mkdir -p "$HOME/.claude"   # so deploy --force also runs the agents verb
+cd "$HOME/r" || exit 1
+sh ./install_copy.sh deploy --force > /tmp/deploy.log 2>&1; rc=$?
+cd "$HOME"
+echo "--- deploy exit $rc; platform line and tool report:"
+sed -n '/^🐧/p; /Tools the shell setup uses/,/deploy complete/p' /tmp/deploy.log | grep -v 'deploy complete'
+# a login shell, as SSH gives one; stderr kept apart to catch startup noise
+start=$(date +%s%N)
+zsh -i -l -c 'echo STARTED' > /tmp/zsh.out 2> /tmp/zsh.err
+ms=$(( ($(date +%s%N) - start) / 1000000 ))
+echo "--- zsh -i startup: ${ms} ms; stderr:"; sed 's/^/    /' /tmp/zsh.err | head -30
+z() { zsh -i -l -c "$1" 2>/dev/null; }
+echo "--- settings seen by a login shell:"
+z 'echo "  DOTFILES_OS=$DOTFILES_OS profile=$DOTFILES_PROFILE LANG=$LANG LC_ALL=$LC_ALL"'
+z 'printf "  bat: %s | fd: %s | cat: %s\n" "$(whence -w bat)" "$(whence -w fd)" "$(whence -w cat)"'
+echo "  git http.proxy=[$(git config --get http.proxy)] credential.helper=[$(git config --get-all credential.helper | tr '\n' ' ')] editor=[$(git config --get core.editor)]"
+echo "  tmux copy-command=[$(tmux -f ~/.config/tmux/tmux.conf start-server \; show -s copy-command 2>&1)]"
+z 'echo "  DOCKER_CONFIG=[$DOCKER_CONFIG] GRADLE_OPTS=[$GRADLE_OPTS] MAVEN_OPTS=[$MAVEN_OPTS]"'
+[ "$MODE" = baseline ] && exit 0
+
+echo "--- checks:"
+check "deploy exits 0"                           "[ $rc -eq 0 ]"
+check "login shell starts"                       "grep -qx STARTED /tmp/zsh.out"
+check "login shell prints nothing on stderr"     "[ ! -s /tmp/zsh.err ]"
+check "startup under 1.5 s"                      "[ $ms -lt 1500 ]"
+check "DOTFILES_OS is linux"                     "[ \"\$(z 'echo \$DOTFILES_OS')\" = linux ]"
+check "lab-asus profile active"                  "[ \"\$(z 'echo \$DOTFILES_PROFILE')\" = lab-asus ]"
+check "locale falls back to C.UTF-8"             "[ \"\$(z 'echo \$LC_ALL')\" = C.UTF-8 ]"
+check "bat works (batcat)"                       "z 'bat --version' | grep -q '^bat '"
+check "cat is bat -p"                            "z 'whence -w cat' | grep -q alias"
+check "MANPAGER uses batcat"                     "z 'echo \$MANPAGER' | grep -q batcat"
+check "fd works (fdfind)"                        "z 'fd --version' | grep -q '^fd'"
+check "fd aliases defined"                       "z 'whence -w fdf' | grep -q alias"
+check "git: no proxy on Linux"                   "[ -z \"\$(git config --get http.proxy)\" ]"
+check "git: no osxkeychain helper"               "! git config --get-all credential.helper | grep -q osxkeychain"
+check "git: cache helper"                        "git config --get-all credential.helper | grep -q '^cache'"
+check "git: no editor set (uses \$EDITOR)"        "[ -z \"\$(git config --get core.editor)\" ]"
+check "EDITOR resolves (vi without vim)"         "z 'whence -p \$EDITOR'"
+check "git: aliases still loaded"                "git config --get alias.lg"
+check "tmux copy-command is not pbcopy"          "! tmux -f ~/.config/tmux/tmux.conf start-server \\; show -s copy-command | grep -q pbcopy"
+check "no docker config with osxkeychain"        "! grep -qs osxkeychain ~/.config/docker/config.json"
+check "DOCKER_CONFIG not forced on Linux"        "[ -z \"\$(z 'echo \$DOCKER_CONFIG')\" ]"
+check "no colima config deployed"                "[ ! -e ~/.config/colima ]"
+check "4 GB profile: Gradle heap capped"         "z 'echo \$GRADLE_OPTS' | grep -q Xmx"
+check "macOS-only commands not defined"          "! z 'whence costart xcode_spm_sandbox components_brew oo_setup'"
+check "shared commands defined"                  "z 'whence tm devhelp use_jdk add_secret toolup'"
+check "use_jdk fails cleanly with no Components" "z 'use_jdk 17; echo rc=\$?' | grep -q 'rc=[1-9]'"
+check "a re-deploy is a no-op for drift"         "cd ~/r && sh ./install_copy.sh deploy --force 2>&1 | grep -q 'no local drift'"
+check "git platform file points at linux"        "grep -q config.linux ~/.config/git/platform"
+check "deploy names the host profile"            "grep -q 'lab-asus (user ak)' /tmp/deploy.log"
+check "deploy reports tools (bat via batcat)"    "grep -q 'bat (batcat)' /tmp/deploy.log"
+check "deploy lists missing tools with apt"      "grep -q 'sudo apt install' /tmp/deploy.log"
+check "agents: guard hook merged"                "grep -q guard.sh ~/.claude/settings.json"
+check "agents: status line merged"               "grep -q claude-statusline.sh ~/.claude/settings.json"
+check "agents: no macOS sound hooks"             "! grep -q afplay ~/.claude/settings.json"
+check "status line script runs"                  "echo '{\"model\":{\"display_name\":\"Opus\"},\"workspace\":{\"current_dir\":\"/home/ak/r\"}}' | bash ~/.config/agents/claude-statusline.sh | grep -q Opus"
+check "guard hook runs without locale noise"     "! (z 'echo \"{\\\"tool_input\\\":{\\\"command\\\":\\\"ls\\\"}}\" | ~/.config/agents/guard.sh' 2>&1 | grep -qi locale)"
+check "guard hook blocks sudo"                   "z 'echo \"{\\\"tool_input\\\":{\\\"command\\\":\\\"sudo ls\\\"}}\" | ~/.config/agents/guard.sh; echo rc=\$?' 2>/dev/null | grep -q 'rc=2'"
+
+echo "$ok passed, $bad failed"
+[ "$bad" -eq 0 ]

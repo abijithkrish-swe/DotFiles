@@ -5,14 +5,19 @@
 # interactive shells, `onpath` = only its bin dir put on PATH (no activation).
 # Change them there, not here.
 
-export COLIMA_HOME="$HOME/.config/colima"
-# XDG for Docker
-export DOCKER_CONFIG="$HOME/.config/docker"   # -> ~/.config/docker
+if [[ $OSTYPE == darwin* ]]; then
+  export COLIMA_HOME="$HOME/.config/colima"
+  # XDG for Docker. macOS only: that config uses the macOS keychain and the
+  # Colima context. Linux Docker keeps its default ~/.docker.
+  export DOCKER_CONFIG="$HOME/.config/docker"   # -> ~/.config/docker
+fi
 
-# Apply only for interactive shells
+# Apply only for interactive shells. A machine with no ~/Components yet (a
+# fresh Linux box) has nothing to activate, so it gets no notes at each login;
+# components_check still reports what's missing.
 case $- in
   *i*)
-    if (( $+functions[components_ensure_loaded] )) && components_ensure_loaded; then
+    if [[ -d ${COMPONENTS:-$HOME/Components} ]] && (( $+functions[components_ensure_loaded] )) && components_ensure_loaded; then
       for _cm_t in "${CM_TOOLS[@]}"; do
         [[ -n "${CM_AUTOLOAD[$_cm_t]}" ]] || continue
         if (( $+functions[use_$_cm_t] )); then

@@ -40,6 +40,123 @@ REPO_GIT_CONFIG="$REPO_DIR/DotFiles/config/git/config"
 say() { printf '%s\n' "$*"; }
 die() { printf '%s\n' "❌ $*" >&2; exit 1; }
 
+# -----------------------------------------------------------------------------
+# Platform. macOS is the main target. Linux is supported on Debian 13 only
+# (tests/linux/debian-test.sh); any other Linux stops here unless
+# DOTFILES_ALLOW_LINUX=1. On Linux, deploy skips the Mac-only config folders
+# and the agents verb skips the macOS sound hooks.
+# -----------------------------------------------------------------------------
+case "$(uname -s)" in
+  Darwin) DOT_OS=macos ;;
+  Linux)  DOT_OS=linux ;;
+  *)      DOT_OS=other ;;
+esac
+# ~/.config/<name> folders that only make sense on macOS: docker (keychain
+# credential store, Colima context) and colima.
+MACOS_ONLY_CONFIG="docker colima"
+
+platform_guard() {
+  case "$DOT_OS" in
+    macos) return 0 ;;
+    other) die "unsupported OS: $(uname -s) (macOS, or Debian 13 Linux)" ;;
+  esac
+  os_id=""; os_ver=""; os_name="unknown Linux"
+  if [ -r /etc/os-release ]; then
+    os_id="$(. /etc/os-release && printf '%s' "${ID:-}")"
+    os_ver="$(. /etc/os-release && printf '%s' "${VERSION_ID:-}")"
+    os_name="$(. /etc/os-release && printf '%s' "${PRETTY_NAME:-$ID}")"
+  fi
+  if [ "$os_id" != debian ] || [ "${os_ver%%.*}" != 13 ]; then
+    if [ "${DOTFILES_ALLOW_LINUX:-}" = 1 ]; then
+      say "⚠️  $os_name: untested (Linux support is tested on Debian 13). Going on: DOTFILES_ALLOW_LINUX=1."
+    else
+      die "Linux support is tested on Debian 13 only; this is $os_name. To try anyway: DOTFILES_ALLOW_LINUX=1 sh install_copy.sh ..."
+    fi
+  fi
+  host="$(hostname 2>/dev/null || uname -n)"; host="${host%%.*}"
+  if [ "$host" = lab-asus ] && [ "$(id -un)" = ak ]; then
+    say "🐧 $os_name on lab-asus (user ak): Linux settings + the lab-asus profile (4 GB)."
+  else
+    say "🐧 $os_name on $host (user $(id -un)): Linux settings, no host profile."
+  fi
+  return 0
+}
+
+# is_macos_only_config <name> — true on Linux for a Mac-only ~/.config folder
+is_macos_only_config() {
+  [ "$DOT_OS" = macos ] && return 1
+  for _mo in $MACOS_ONLY_CONFIG; do
+    if [ "$_mo" = "$1" ]; then return 0; fi
+  done
+  return 1
+}
+
+# linux_deps_report — read-only: which tools the shell modules use are on
+# this machine. Nothing here is required; each module skips itself when its
+# tool is missing. Installs nothing (the user runs apt).
+linux_deps_report() {
+  say ""
+  say "🧰 Tools the shell setup uses (missing ones only switch a feature off):"
+  _miss=""
+  # name | commands (any) | apt package | used for
+  while IFS='|' read -r _n _cmds _pkg _what; do
+    [ -n "$_n" ] || continue
+    _found=""
+    for _c in $_cmds; do
+      if command -v "$_c" >/dev/null 2>&1; then _found="$_c"; break; fi
+    done
+    if [ -n "$_found" ]; then
+      say "   ✅ $_n ($_found)  — $_what"
+    else
+      say "   ·  $_n missing  — $_what"
+      _miss="$_miss $_pkg"
+    fi
+  done <<'EOF'
+zsh|zsh|zsh|the shell itself
+git|git|git|git aliases, sync helpers, status line
+tmux|tmux|tmux|tm, tl, tk (46-tmux)
+bat|bat batcat|bat|cat → bat, man pages, --help colours
+fd|fd fdfind|fd-find|f, fdf, fdd, fzf file lists
+fzf|fzf|fzf|fuzzy pickers (opt-in toggles)
+zoxide|zoxide|zoxide|z (jump to folders)
+starship|starship|starship|prompt (oh-my-zsh theme otherwise)
+eza|eza|eza|ls/ll/lt with icons (plain ls otherwise)
+direnv|direnv|direnv|per-folder .envrc
+jq|jq|jq|Claude status line, agents verb
+curl|curl|curl|Claude folder hook
+python3|python3|python3|agents verb (merges Claude settings)
+perl|perl|perl|agent guard hook
+rsync|rsync|rsync|faster deploy (cp otherwise)
+vim|vim|vim|EDITOR (vi otherwise)
+EOF
+  if [ -n "$_miss" ]; then
+    say "   To add them:  sudo apt install$_miss"
+  fi
+  if ! locale -a 2>/dev/null | grep -qiE '^en_US\.utf-?8$'; then
+    say "   Locale: en_US.UTF-8 isn't generated, so the shell uses C.UTF-8."
+    say "           For en_US: sudo apt install locales && sudo dpkg-reconfigure locales"
+  fi
+  if [ ! -d "${COMPONENTS:-$HOME/Components}" ]; then
+    say "   Java / Python / Node: no ~/Components yet (use_jdk etc. need Linux builds"
+    say "           there plus their lines in the manifest; see Docs/Linux.md)."
+  fi
+  return 0
+}
+
+# ~/.config/git/platform includes this OS's git settings (config.macos or
+# config.linux, both deployed next to it). Written by deploy and sync.
+write_git_platform() {
+  case "$DOT_OS" in macos) _gp=config.macos ;; *) _gp=config.linux ;; esac
+  _gp_want="$(printf '# Written by install_copy.sh: git settings for this OS.\n[include]\n\tpath = ~/.config/git/%s\n' "$_gp")"
+  if [ -f "$GIT_CFG_DIR/platform" ] && [ "$(cat "$GIT_CFG_DIR/platform")" = "$_gp_want" ]; then
+    return 0
+  fi
+  mkdir -p "$GIT_CFG_DIR"
+  printf '%s\n' "$_gp_want" > "$GIT_CFG_DIR/platform"
+  say "  ➡️  $GIT_CFG_DIR/platform → $_gp"
+  return 0
+}
+
 # ask <prompt> — read one line into REPLY from the terminal (stdin if no tty).
 ask() {
   if { : < /dev/tty; } 2>/dev/null; then
@@ -122,6 +239,11 @@ Verbs:
                            where the folder differs), else the usual folders.
 
   help                     Show this message.
+
+Platforms: macOS, and Debian 13 Linux (other Linux: DOTFILES_ALLOW_LINUX=1).
+  On Linux, deploy skips the Mac-only ~/.config folders (docker, colima),
+  writes git's Linux settings (~/.config/git/platform → config.linux) and
+  lists which tools the shell uses are installed. Docs/Linux.md.
 
 Examples:
   install_copy.sh deploy
@@ -266,6 +388,7 @@ deploy_pairs() {
     find "$REPO_DIR/DotFiles/config" -mindepth 1 -maxdepth 1 -print | while read -r item; do
       name="$(basename "$item")"
       [ "$name" = "secrets" ] && continue
+      if is_macos_only_config "$name"; then continue; fi
       printf "%s${TAB}%s${TAB}merge\n" "$item" "$HOME/.config/$name"
     done
   fi
@@ -577,6 +700,7 @@ cmd_deploy() {
     say "  ➡️  $dest  ($mode)"
   done
   mkdir -p "$HOME/.zshcache/sessions" "$HOME/.zshcache/zoxide" "$HOME/.zshcache/vim"
+  write_git_platform
 
   # First deploy on a machine: no git identity yet.
   if [ ! -f "$IDENTITY_FILE" ]; then
@@ -605,6 +729,8 @@ cmd_deploy() {
       esac
     fi
   fi
+
+  if [ "$DOT_OS" = linux ]; then linux_deps_report; fi
 
   say ""
   say "✅ deploy complete. Backup root: $BACKUP_ROOT/$TS"
@@ -753,6 +879,8 @@ cmd_sync() {
     esac
   done < "$actions"
   strip_repo_identity
+  # git config now includes ~/.config/git/platform; make sure it exists
+  if [ -f "$GIT_CFG_DIR/config" ]; then write_git_platform; fi
 
   say ""
   say "✅ sync complete. Backup root: $BACKUP_ROOT/$TS"
@@ -918,9 +1046,12 @@ for k, items in f.get("retired", {}).get("permissions", {}).items():
             changes.append(f"permissions.{k} - {item}  (retired)")
 hooks = cur.setdefault("hooks", {})
 for event, entries in f.get("hooks", {}).items():
-    lst = hooks.setdefault(event, [])
     for e in entries:
         ours = {h["command"] for h in e.get("hooks", [])}
+        # the sound hooks use macOS's afplay and system sounds
+        if sys.platform != "darwin" and any("afplay" in c for c in ours):
+            continue
+        lst = hooks.setdefault(event, [])
         kept = [x for x in lst if not ({h.get("command") for h in x.get("hooks", [])} & ours)]
         if len(kept) == len(lst):
             changes.append(f"hooks.{event} + {e.get('matcher', '*')}: {', '.join(sorted(ours))}")
@@ -951,7 +1082,11 @@ PY
 
 cmd_agents() {
   [ $# -eq 0 ] || die "agents takes no options"
-  [ -x /usr/bin/python3 ] || die "agents needs /usr/bin/python3 (Xcode Command Line Tools)"
+  if [ "$DOT_OS" = macos ]; then
+    [ -x /usr/bin/python3 ] || die "agents needs /usr/bin/python3 (Xcode Command Line Tools)"
+  else
+    [ -x /usr/bin/python3 ] || die "agents needs /usr/bin/python3 (sudo apt install python3)"
+  fi
   [ -f "$AGENTS_SRC/claude-settings.json" ] || die "missing $AGENTS_SRC/claude-settings.json"
   if [ ! -x "$AGENTS_HOME/guard.sh" ] || [ ! -f "$AGENTS_HOME/blocklist.txt" ] || [ ! -f "$AGENTS_HOME/host-rules.txt" ]; then
     say "⚠️  $AGENTS_HOME/guard.sh, blocklist.txt or host-rules.txt not deployed yet; run: install_copy.sh deploy"
@@ -1311,6 +1446,10 @@ cmd_backup() {
 
 verb="${1:-}"
 shift 2>/dev/null || true
+case "$verb" in
+  ''|help|-h|--help) ;;
+  *) platform_guard ;;
+esac
 case "$verb" in
   deploy) cmd_deploy "$@" ;;
   sync)   cmd_sync "$@" ;;

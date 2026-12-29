@@ -11,7 +11,6 @@
 [core]
 	excludesfile = ~/.gitignore_global
 	attributesfile = ~/.gitattributes
-	editor = /usr/bin/vim
 	pager = less -X -R -F
 	autocrlf = false
 
@@ -51,8 +50,6 @@
 
 [http]
   postBuffer = 5242880
-	proxy = http://127.0.0.1:3128
-	#proxy = http://127.0.0.1:3128
 
 [url "https://"] 
   insteadOf = git://
@@ -73,10 +70,14 @@
 [filesystem "Oracle Corporation|1.8.0_152|/dev/disk3s1s1"]
 	timestampResolution = 1001 milliseconds
 	minRacyThreshold = 0 nanoseconds
-[credential]
-	helper = osxkeychain
 [credential "https://github.com"]
 	useHttpPath = true
+
+# OS-specific settings (editor, proxy, credential helper): config.macos or
+# config.linux. install_copy.sh deploy writes ~/.config/git/platform, which
+# includes the one for this OS. Included here, so identity and local still win.
+[include]
+	path = ~/.config/git/platform
 
 # Identity is machine-local and never stored in this repo.
 # Create or change it with: install_copy.sh identity

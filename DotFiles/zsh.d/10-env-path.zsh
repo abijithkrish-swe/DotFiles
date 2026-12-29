@@ -9,6 +9,15 @@
 export EDITOR="vim"
 export LANG="en_US.UTF-8"
 export LC_ALL="en_US.UTF-8"
+# Linux: en_US.UTF-8 exists only once generated (Debian: locales package +
+# locale-gen); without it perl, git and others warn on every run. C.UTF-8 is
+# always there. A minimal Debian has vi (vim-tiny), not vim.
+if [[ $OSTYPE != darwin* ]]; then
+  if ! locale -a 2>/dev/null | grep -qiE '^en_US\.utf-?8$'; then
+    export LANG="C.UTF-8" LC_ALL="C.UTF-8"
+  fi
+  (( $+commands[vim] )) || EDITOR="vi"
+fi
 
 # Enable vi-style keybindings in Zsh
 bindkey -v

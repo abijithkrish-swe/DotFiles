@@ -207,6 +207,10 @@ Auto-prefers `fd` then `rg` for the default file source.
 
 The repo sets no proxy. A machine's own proxy helper appends `http_proxy`/`https_proxy`/`no_proxy` to `~/.zshrc`; `install_copy.sh deploy` offers `[m]` to move them into `~/.zshrc.local` (never in the repo). `01-security.zsh` only sets `NODE_EXTRA_CA_CERTS` when `~/.config/zero-trust-certs.pem` exists. toolshelf and `dockrun --net` use whatever `https_proxy` is set (localhost only).
 
+### Linux (Debian 13, branch `feature/linux-support`, not merged)
+
+macOS is the main platform. On Linux the installer runs only on Debian 13 (other distros need `DOTFILES_ALLOW_LINUX=1`). `05-platform.zsh` sets `DOTFILES_OS` and skips the Mac-only modules through `DOTFILES_SKIP`, which `~/.zshrc` reads. `42-bat`/`43-fd` handle Debian's `batcat`/`fdfind`. git's OS-specific settings (editor, proxy, credential helper) live in `config.macos`/`config.linux`, selected by `~/.config/git/platform`, which deploy writes. On Linux, deploy skips `~/.config/docker` and `colima`, and prints which tools are present. Host profile `profile/lab-asus.zsh` (4 GB caps) loads for host lab-asus + user ak. Every change must keep macOS identical: `zsh -f tests/linux/macos-parity.zsh` (login shell vs `main`) and `sh tests/linux/debian-test.sh` (Docker, Debian 13 home). Details, results and open items: `Docs/Linux.md`.
+
 ### Installer (`install_copy.sh`)
 
 Verb-based; no verb prints usage and changes nothing.

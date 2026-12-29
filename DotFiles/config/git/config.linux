@@ -1,0 +1,9 @@
+# Linux git settings (Debian 13), included via ~/.config/git/platform
+# (written by install_copy.sh deploy).
+#   editor: none, so git uses $EDITOR (vim, or vi on a minimal Debian)
+#   proxy:  none (no corporate proxy); a machine that needs one sets it in
+#           ~/.config/git/local
+#   credentials: kept in memory for 8 hours, never written to disk. With a
+#           desktop keyring, set libsecret in ~/.config/git/local instead.
+[credential]
+	helper = cache --timeout=28800

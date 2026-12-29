@@ -1,10 +1,15 @@
 # 43) fd (modern find) — optional
 # https://github.com/sharkdp/fd
-# Install: brew install fd
+# Install: brew install fd   (Debian: apt install fd-find → the command is fdfind;
+# aliased to fd below, so everything here works as is; DOT_FD names it for
+# commands other programs run, e.g. fzf's file list in 44-fzf.zsh)
+if (( $+commands[fd] )); then DOT_FD=fd
+elif (( $+commands[fdfind] )); then DOT_FD=fdfind; alias fd=fdfind
+else DOT_FD=; fi
 
 export ENABLE_FD=true   # flip to false to disable
 
-if [[ "$ENABLE_FD" == "true" ]] && (( $+commands[fd] )); then
+if [[ "$ENABLE_FD" == "true" && -n $DOT_FD ]]; then
   
   # Basic aliases (The user specifically requested fdf/fdd)
   alias f='fd'

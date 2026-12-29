@@ -41,7 +41,8 @@ org.gradle.java.installations.paths=${(j:,:)homes}
   if [[ -f "$file" ]]; then
     current="$(sed -n '/^# >>> managed by jdk_gradle_sync/,/^# <<< managed by jdk_gradle_sync/p' "$file")"
     [[ "$current" == "$block" ]] && return 0
-    sed -i '' '/^# >>> managed by jdk_gradle_sync/,/^# <<< managed by jdk_gradle_sync/d' "$file"
+    # -i.bak: the one in-place form BSD (macOS) and GNU (Linux) sed share
+    sed -i.bak '/^# >>> managed by jdk_gradle_sync/,/^# <<< managed by jdk_gradle_sync/d' "$file" && rm -f "$file.bak"
   else
     mkdir -p "${file:h}"
   fi

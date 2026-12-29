@@ -18,7 +18,7 @@ mkhome() {   # minimal home + the states that used to break deploy
   local h=$(mktemp -d "$tmp/deploy-test-home.XXXXXX")
   mkdir -p $h/.config/colima/default $h/.config/git $h/.zsh.d
   print 'cpu: 2' >| $h/.config/colima/default/colima.yaml   # a VM's own file, no template yet
-  print -r -- "[user]\n  name = Test\n  email = test@example.com" >| $h/.config/git/identity
+  printf '[user]\n  name = Test\n  email = test@example.com\n' >| $h/.config/git/identity
   print -r -- "$h"
 }
 
@@ -32,6 +32,22 @@ check "~/.zsh.d mirrored (same file list)"         "[[ \"\$(cd $repo/DotFiles/zs
 check "merge dir that existed without the repo file gets it (colima template)" "[[ -f $h/.config/colima/_templates/default.yaml ]]"
 check "the VM's own colima file is left alone"     "[[ \$(<$h/.config/colima/default/colima.yaml) == 'cpu: 2' ]]"
 check "a new config dir is created (signoz)"       "[[ -f $h/.config/signoz/casting.yaml ]]"
+# macOS keeps the git settings it had before config.macos/config.linux
+# (--global alone skips [include] files; git itself follows them)
+g() { HOME=$h XDG_CONFIG_HOME=$h/.config GIT_CONFIG_NOSYSTEM=1 git config --global --includes --get-all "$1" 2>/dev/null | tr '\n' ' ' }
+check "git platform file → config.macos"           "grep -q config.macos $h/.config/git/platform"
+check "git: corporate proxy as before"             "[[ \$(g http.proxy) == 'http://127.0.0.1:3128 ' ]]"
+check "git: osxkeychain helper as before"          "[[ \$(g credential.helper) == 'osxkeychain ' ]]"
+check "git: editor /usr/bin/vim as before"         "[[ \$(g core.editor) == '/usr/bin/vim ' ]]"
+check "git: identity still included"               "[[ \$(g user.name) == 'Test ' ]]"
+check "macOS deploy keeps docker + colima configs" "[[ -f $h/.config/docker/config.json && -d $h/.config/colima/_templates ]]"
+check "macOS deploy prints no Linux tool report"   "[[ \$out != *'Tools the shell setup uses'* ]]"
+# a login shell from the deployed files: nothing on stderr, same modules as before
+# (TERM set: the toolshelf sandbox has TERM=dumb, which starship reports)
+zerr=$(TERM=xterm-256color HOME=$h ZDOTDIR=$h zsh -i -c true 2>&1 >/dev/null)
+check "zsh -i from the deployed home: no errors"   "[[ -z \$zerr ]]"
+[[ -z $zerr ]] || print -r -- "    stderr: ${zerr[1,400]}"
+check "zsh -i: macOS, nothing skipped"             "[[ \$(TERM=xterm-256color HOME=$h ZDOTDIR=$h zsh -i -c 'print -r -- \$DOTFILES_OS \${#DOTFILES_SKIP}' 2>/dev/null | tail -1) == 'macos 0' ]]"
 rm -rf $h
 
 # 2. agents with only ~/.claude (no ~/.config/claude-personal), and with neither

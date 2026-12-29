@@ -1,0 +1,9 @@
+# macOS-only git settings, included via ~/.config/git/platform (written by
+# install_copy.sh deploy). These were in config before Linux support.
+[core]
+	editor = /usr/bin/vim
+[http]
+	# the corporate zero-trust proxy on this Mac
+	proxy = http://127.0.0.1:3128
+[credential]
+	helper = osxkeychain

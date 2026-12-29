@@ -1,12 +1,18 @@
 # 42) bat (pretty cat) — optional
 # https://github.com/sharkdp/bat
-# Install: brew install bat
+# Install: brew install bat   (Debian: apt install bat → the command is batcat)
 
-if (( $+commands[bat] )); then
+# Debian installs it as batcat: the alias covers typing, DOT_BAT the commands
+# other programs run (MANPAGER here, fzf's preview in 44-fzf.zsh).
+if (( $+commands[bat] )); then DOT_BAT=bat
+elif (( $+commands[batcat] )); then DOT_BAT=batcat; alias bat=batcat
+else DOT_BAT=; fi
+_bat=$DOT_BAT
+if [[ -n $_bat ]]; then
   export BAT_THEME="TwoDark"
-  
-  # 1. Use bat as a colorizing pager for man pages
-  export MANPAGER="sh -c 'col -bx | bat -l man -p'"
+
+  # 1. Use bat as a colorizing pager for man pages (sh can't see aliases)
+  export MANPAGER="sh -c 'col -bx | $_bat -l man -p'"
   
   # 2. Safety alias: prevent accidental large file prints? 
   # (User choice, but 'cat' -> 'bat' allows paging automatically)
@@ -19,6 +25,7 @@ if (( $+commands[bat] )); then
   
   # 4. Help integration: Highlight help output
   # Usage: git commit --help
-  alias -g -- --help='--help 2>&1 | bat --language=help --style=plain'
+  alias -g -- --help="--help 2>&1 | $_bat --language=help --style=plain"
 
 fi
+unset _bat

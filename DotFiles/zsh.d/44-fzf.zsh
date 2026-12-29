@@ -31,9 +31,10 @@ fi
 # Fast file list using ripgrep; respects .gitignore; includes dotfiles; follows symlinks.
 # (Only set if user hasn't already.)
 if [[ -z "${FZF_DEFAULT_COMMAND:-}" ]]; then
-  if command -v fd >/dev/null 2>&1; then
-    # fd is faster and colors output by default
-    export FZF_DEFAULT_COMMAND='fd --type f --strip-cwd-prefix --hidden --follow --exclude .git'
+  if [[ -n ${DOT_FD-fd} ]] && command -v ${DOT_FD-fd} >/dev/null 2>&1; then
+    # fd is faster and colors output by default (fzf runs it without our
+    # aliases, so Debian's fdfind is named directly)
+    export FZF_DEFAULT_COMMAND="${DOT_FD-fd} --type f --strip-cwd-prefix --hidden --follow --exclude .git"
     export FZF_CTRL_T_COMMAND="$FZF_DEFAULT_COMMAND"
   elif command -v rg >/dev/null 2>&1; then
     # ripgrep fallback
@@ -52,9 +53,9 @@ fi
 
 # Optional preview (off by default)
 # Requires: bat
-if [[ "${ENABLE_FZF_PREVIEW:-false}" == "true" ]] && command -v bat >/dev/null 2>&1; then
+if [[ "${ENABLE_FZF_PREVIEW:-false}" == "true" && -n ${DOT_BAT-bat} ]] && command -v ${DOT_BAT-bat} >/dev/null 2>&1; then
   # Merge with any existing FZF_DEFAULT_OPTS
-  export FZF_DEFAULT_OPTS="${FZF_DEFAULT_OPTS:+$FZF_DEFAULT_OPTS }--preview 'bat --style=numbers --color=always {} | head -200' --preview-window=right:60%:wrap"
+  export FZF_DEFAULT_OPTS="${FZF_DEFAULT_OPTS:+$FZF_DEFAULT_OPTS }--preview '${DOT_BAT-bat} --style=numbers --color=always {} | head -200' --preview-window=right:60%:wrap"
 fi
 
 # Optional UI niceties (enabled only with INTERMEDIATE or ADVANCED toggles below)

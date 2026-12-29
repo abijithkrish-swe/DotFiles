@@ -33,6 +33,15 @@ _TSM_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/toolshelf/guide"
 
 _tsm_get() { [[ -f $_TSM_FILE ]] && sed -n "s/^$1=//p" $_TSM_FILE | head -1; }
 
+# "YYYY-mm-dd HH:MM" → epoch, and a file's mtime as text (BSD vs GNU date/stat)
+if [[ $OSTYPE == darwin* ]]; then
+  _tsm_epoch() { date -j -f '%Y-%m-%d %H:%M' "$1" +%s; }
+  _tsm_mtime_fmt() { date -r "$(stat -f %m "$1")" "$2"; }
+else
+  _tsm_epoch() { date -d "$1" +%s; }
+  _tsm_mtime_fmt() { date -r "$1" "$2"; }
+fi
+
 # Is guide mode on (not expired) for this folder (default: $PWD)? Same rule as
 # guard.sh and toolshelf: no project= lines means every folder.
 _tsm_guide_on() {
@@ -228,7 +237,7 @@ toolshelf_mode() {
             if [[ $t == +<->h ]]; then until=$(( $(date +%s) + ${${t#+}%h} * 3600 ))
             elif [[ $t == +<->m ]]; then until=$(( $(date +%s) + ${${t#+}%m} * 60 ))
             elif [[ $t == <->:<-> ]]; then
-              until=$(date -j -f '%Y-%m-%d %H:%M' "$(date +%Y-%m-%d) $t" +%s 2>/dev/null) || { print "bad time: $t"; return 1; }
+              until=$(_tsm_epoch "$(date +%Y-%m-%d) $t" 2>/dev/null) || { print "bad time: $t"; return 1; }
               (( until <= $(date +%s) )) && until=$(( until + 86400 ))
             else print "usage: --until HH:MM | +Nh | +Nm"; return 1; fi ;;
           --project) [[ -d $2 ]] || { print "not a folder: $2"; return 1; }
@@ -237,7 +246,7 @@ toolshelf_mode() {
         esac
       done
       if [[ -z $until ]]; then
-        until=$(date -j -f '%Y-%m-%d %H:%M' "$(date +%Y-%m-%d) 08:00" +%s)
+        until=$(_tsm_epoch "$(date +%Y-%m-%d) 08:00")
         (( until <= $(date +%s) )) && until=$(( until + 86400 ))
       fi
       # Already in guide mode: overwriting the mode file would orphan that
@@ -292,7 +301,7 @@ toolshelf_mode() {
             $(sed -n 's/^== Installed while guide mode was on (\([0-9]*\)).*/\1/p' $d/report.txt) \
             $(sed -n 's/^== Removed or upgraded away (\([0-9]*\)).*/\1/p' $d/report.txt)
         else
-          printf '%-15s %-30s %s\n' ${d:t} "started $(date -r $(stat -f %m $d/before.txt) '+%a %d %b %H:%M')" "(running or not reported yet)"
+          printf '%-15s %-30s %s\n' ${d:t} "started $(_tsm_mtime_fmt $d/before.txt '+%a %d %b %H:%M')" "(running or not reported yet)"
         fi
       done
       print "\nShow one: toolshelf_mode report <ID>" ;;

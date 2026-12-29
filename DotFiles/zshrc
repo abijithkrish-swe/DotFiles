@@ -3,9 +3,11 @@
 # Path to modular config
 ZSH_D="$HOME/.zsh.d"
 
-# Source all .zsh files in lexical order
+# Source all .zsh files in lexical order. 05-platform.zsh sets DOTFILES_SKIP:
+# modules this OS doesn't load (empty on macOS; Mac-only ones on Linux).
 if [ -d "$ZSH_D" ]; then
   for f in "$ZSH_D"/*.zsh; do
+    (( ${DOTFILES_SKIP[(Ie)${f:t}]:-0} )) && continue
     [ -r "$f" ] && [ -f "$f" ] && source "$f"
   done
 fi

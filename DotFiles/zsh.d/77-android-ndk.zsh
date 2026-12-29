@@ -1,12 +1,16 @@
 # 77) Android NDK (from Android Studio's SDK, not a component)
 # Android Studio installs NDKs in ~/Library/Android/sdk/ndk/<version>
-# ($ANDROID_SDK_DIR overrides). use_android_ndk sets ANDROID_HOME,
+# (Linux: ~/Android/Sdk; $ANDROID_SDK_DIR overrides). use_android_ndk sets ANDROID_HOME,
 # ANDROID_SDK_ROOT and ANDROID_NDK_HOME; cargo-ndk and Gradle read them.
 # Version: exact or a unique prefix on a segment boundary (28.2 -> 28.2.13676358),
 # none = newest, like the components. toolshelf runs follow the same rule
 # (.toolsrc ANDROID_NDK=, else the newest).
 
-_android_sdk() { print -r -- "${ANDROID_SDK_DIR:-$HOME/Library/Android/sdk}"; }
+if [[ $OSTYPE == darwin* ]]; then
+  _android_sdk() { print -r -- "${ANDROID_SDK_DIR:-$HOME/Library/Android/sdk}"; }
+else
+  _android_sdk() { print -r -- "${ANDROID_SDK_DIR:-$HOME/Android/Sdk}"; }
+fi
 
 # adb and fastboot live in the SDK's platform-tools (Android Studio keeps them
 # up to date). Appended at login, and again by use_android_ndk, because toolup
