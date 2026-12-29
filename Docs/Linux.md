@@ -63,11 +63,17 @@ agent CLIs.
    sudo apt install zsh git tmux bat fd-find fzf zoxide starship eza direnv jq curl python3 perl rsync vim
    ```
    Optional: `locales`, then `sudo dpkg-reconfigure locales` for en_US.UTF-8.
-2. Clone the repo and check out the branch:
+2. Clone the repo and check out the branch. On lab-asus it lives at
+   `/home/ak/Projects/DotFiles` (on the Mac, `~/Projects/Personal/zshrc/configured`).
+   Any folder works: the installer finds its own folder, and nothing deployed
+   refers to the repo's path.
    ```
-   git clone https://github.com/abijithkrish-swe/DotFiles.git ~/Projects/Personal/zshrc/configured
-   cd ~/Projects/Personal/zshrc/configured && git switch feature/linux-support
+   git clone https://github.com/abijithkrish-swe/DotFiles.git ~/Projects/DotFiles
+   cd ~/Projects/DotFiles && git switch feature/linux-support
    ```
+   Commands in `CLAUDE.md` and the other docs say
+   `~/Projects/Personal/zshrc/configured/...`; on lab-asus read that as
+   `~/Projects/DotFiles/...`.
 3. Deploy, then set the git identity when asked:
    `sh install_copy.sh deploy`
 4. `chsh -s /usr/bin/zsh`, log in again, and check that `echo $DOTFILES_OS $DOTFILES_PROFILE` prints `linux lab-asus`.
