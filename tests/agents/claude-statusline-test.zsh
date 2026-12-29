@@ -1,9 +1,9 @@
 #!/bin/zsh -f
-# DotFiles/config/agents/statusline.sh against real git worktrees in a temp
-# repo, with the JSON Claude Code sends. Prints each line (the preview).
-# Run through toolshelf: zsh -f tests/agents/statusline-test.zsh
+# DotFiles/config/agents/claude-statusline.sh against real git worktrees in a
+# temp repo, with the JSON Claude Code sends. Prints each line (the preview).
+# Run through toolshelf: zsh -f tests/agents/claude-statusline-test.zsh
 R=${0:A:h}/../..
-SL=$R/DotFiles/config/agents/statusline.sh
+SL=$R/DotFiles/config/agents/claude-statusline.sh
 T=${TMPDIR:-/tmp}/statusline-test; rm -rf $T; mkdir -p $T
 pass=0 fail=0
 ok() { if eval "$2"; then (( ++pass )); print "ok   $1"; else (( ++fail )); print "FAIL $1"; fi; }

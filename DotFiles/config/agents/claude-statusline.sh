@@ -16,7 +16,10 @@
 # itself (--git-dir differs from --git-common-dir), so any Claude version works.
 # Line 2: context use, and the 5-hour and 7-day limits (green / yellow ≥70 /
 # red ≥90) when Claude reports them.
-# Test: zsh -f tests/agents/statusline-test.zsh
+# Lives in ~/.config/agents/ (Claude-only files there start with claude-):
+# deploy backs it up and restores it, and agents can't edit that folder,
+# which matters for a script Claude runs by itself every 5 s.
+# Test: zsh -f tests/agents/claude-statusline-test.zsh
 
 input=$(cat)
 JQ=$(command -v jq || echo /usr/bin/jq)

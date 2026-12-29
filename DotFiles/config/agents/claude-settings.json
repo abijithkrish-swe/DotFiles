@@ -79,7 +79,7 @@
   },
   "statusLine": {
     "type": "command",
-    "command": "$HOME/.config/agents/statusline.sh",
+    "command": "$HOME/.config/agents/claude-statusline.sh",
     "refreshInterval": 5
   },
   "hooks": {
