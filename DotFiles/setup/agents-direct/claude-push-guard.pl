@@ -16,7 +16,7 @@
 #
 # Runs next to guard.sh; Claude Code takes the strictest answer. Decisions are
 # logged like guard.sh's, to ~/.local/state/toolshelf/blocked.jsonl.
-# Deployed to ~/.config/agents/. Test: sh tests/linux/host-test.sh
+# Deployed to ~/.config/agents/. Test: sh tests/setup/setup-test.sh
 # -----------------------------------------------------------------------------
 use strict;
 use warnings;

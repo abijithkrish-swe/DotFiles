@@ -5,7 +5,7 @@
 # interactive shells, `onpath` = only its bin dir put on PATH (no activation).
 # Change them there, not here.
 
-if [[ $OSTYPE == darwin* ]]; then
+if [[ $OSTYPE == darwin* && ${DOTFILES_DEVICE[colima]} != off ]]; then
   export COLIMA_HOME="$HOME/.config/colima"
   # XDG for Docker. macOS only: that config uses the macOS keychain and the
   # Colima context. Linux Docker keeps its default ~/.docker.

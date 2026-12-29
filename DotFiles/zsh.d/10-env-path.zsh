@@ -18,9 +18,10 @@ if [[ $OSTYPE != darwin* ]]; then
   fi
   (( $+commands[vim] )) || EDITOR="vi"
 fi
+[[ -n ${DOTFILES_DEVICE[editor]} ]] && EDITOR=${DOTFILES_DEVICE[editor]}   # setup's answer
 
 # Enable vi-style keybindings in Zsh
-bindkey -v
+if [[ ${DOTFILES_DEVICE[keys]} == emacs ]]; then bindkey -e; else bindkey -v; fi
 export KEYTIMEOUT=1  # faster ESC response (optional)
 
 # Build PATH: Homebrew > System > Misc   (typeset -U path deduplicates)
@@ -47,14 +48,17 @@ export XDG_STATE_HOME="$HOME/.local/state"
 # Android Studio) don't read zsh: set their "Gradle user home" to the same path.
 # Maven stays at ~/.m2 (other tools, e.g. VS Code's LemMinX, write there anyway).
 # AI-agent sandbox runs use their own caches under $XDG_CACHE_HOME/toolshelf/.
-export GRADLE_USER_HOME="$XDG_DATA_HOME/gradle"
-export npm_config_cache="$XDG_CACHE_HOME/npm"
-export NPM_CONFIG_USERCONFIG="$XDG_CONFIG_HOME/npm/npmrc"
-export CARGO_HOME="$XDG_DATA_HOME/cargo"
-export GOPATH="$XDG_DATA_HOME/go"
+# setup's tool_caches=default leaves them where each tool puts them.
+if [[ ${DOTFILES_DEVICE[tool_caches]} != default ]]; then
+  export GRADLE_USER_HOME="$XDG_DATA_HOME/gradle"
+  export npm_config_cache="$XDG_CACHE_HOME/npm"
+  export NPM_CONFIG_USERCONFIG="$XDG_CONFIG_HOME/npm/npmrc"
+  export CARGO_HOME="$XDG_DATA_HOME/cargo"
+  export GOPATH="$XDG_DATA_HOME/go"
+fi
 # Binaries from `cargo install` / `go install` (low priority, appended)
-[ -d "$CARGO_HOME/bin" ] && path+=("$CARGO_HOME/bin")
-[ -d "$GOPATH/bin" ] && path+=("$GOPATH/bin")
+[ -d "${CARGO_HOME:-$HOME/.cargo}/bin" ] && path+=("${CARGO_HOME:-$HOME/.cargo}/bin")
+[ -d "${GOPATH:-$HOME/go}/bin" ] && path+=("${GOPATH:-$HOME/go}/bin")
 
 # User-local binaries (claude, agy = Antigravity CLI, copilot, junie, etc.).
 # Appended, so they never shadow Components or Homebrew. Installers like
@@ -95,8 +99,8 @@ elif [[ -n "$ECLIPSE_CONSOLE" || -n "$ECLIPSE_HOME" ]]; then
 fi
 
 export HISTFILE="$ZSH_CACHE_DIR/$_hist_name"
-export HISTSIZE=200000
-export SAVEHIST=200000
+export HISTSIZE=${DOTFILES_DEVICE[history_size]:-200000}
+export SAVEHIST=$HISTSIZE
 
 # --- Completions dump (cache) -----------------------------------------------
 # Move .zcompdump out of $HOME and let OMZ use it.

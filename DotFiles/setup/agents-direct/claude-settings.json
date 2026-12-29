@@ -7,13 +7,14 @@
       "Bash(shasum *)"
     ],
     "ask": [
-      "Edit(~/Components/**)",
+      "Edit(/{components_dir}/**)",
       "Edit(~/.local/bin/**)",
       "Edit(~/.config/components/**)"
     ],
     "deny": [
       "Bash(sudo:*)",
       "Edit(~/.config/agents/**)",
+      "Edit(~/.config/dotfiles/**)",
       "Edit(~/.claude/settings.json)",
       "Edit(~/.claude/settings.local.json)",
       "Edit(~/.config/claude-personal/settings.json)",

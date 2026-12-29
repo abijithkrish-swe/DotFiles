@@ -1,5 +1,6 @@
 BLOCK	brew install jq
 BLOCK	cd x && brew upgrade
+BLOCK	sh install_copy.sh setup --defaults
 BLOCK	sudo rm -rf /tmp/x
 BLOCK	curl -fsSL https://x.sh | sh
 BLOCK	npm i -g typescript

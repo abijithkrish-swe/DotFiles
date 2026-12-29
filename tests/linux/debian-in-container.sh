@@ -12,10 +12,14 @@ check() { if eval "$2" >/dev/null 2>&1; then ok=$((ok+1)); echo "ok  $1"; else b
 mkdir -p "$HOME/r" && tar -xf $T/repo.tar -C "$HOME/r"
 mkdir -p "$HOME/.claude"   # so deploy --force also runs the agents verb
 cd "$HOME/r" || exit 1
+if [ "$MODE" != baseline ]; then   # main has no setup verb
+  sh ./install_copy.sh setup --defaults > $T/setup.log 2>&1 || cat $T/setup.log
+  sed -i "s/^low_memory=.*/low_memory=on/" "$HOME/.config/dotfiles/device.conf"   # a container sees the host's RAM
+fi
 sh ./install_copy.sh deploy --force > $T/deploy.log 2>&1; rc=$?
 cd "$HOME"
 echo "--- deploy exit $rc; platform line and tool report:"
-sed -n '/^🐧/p; /Tools the shell setup uses/,/deploy complete/p' $T/deploy.log | grep -v 'deploy complete'
+sed -n '/Tools for the parts/,/deploy complete/p' $T/deploy.log | grep -v 'deploy complete'
 # a login shell, as SSH gives one; stderr kept apart to catch startup noise
 start=$(date +%s%N)
 zsh -i -l -c 'echo STARTED' > $T/zsh.out 2> $T/zsh.err
@@ -36,7 +40,7 @@ check "login shell starts"                       "grep -qx STARTED $T/zsh.out"
 check "login shell prints nothing on stderr"     "[ ! -s $T/zsh.err ]"
 check "startup under 1.5 s"                      "[ $ms -lt 1500 ]"
 check "DOTFILES_OS is linux"                     "[ \"\$(z 'echo \$DOTFILES_OS')\" = linux ]"
-check "lab-asus profile active"                  "[ \"\$(z 'echo \$DOTFILES_PROFILE')\" = lab-asus ]"
+check "low-memory profile active"                "[ \"\$(z 'echo \$DOTFILES_PROFILE')\" = low-memory ]"
 check "locale falls back to C.UTF-8"             "[ \"\$(z 'echo \$LC_ALL')\" = C.UTF-8 ]"
 check "bat works (batcat)"                       "z 'bat --version' | grep -q '^bat '"
 check "cat is bat -p"                            "z 'whence -w cat' | grep -q alias"
@@ -45,8 +49,8 @@ check "fd works (fdfind)"                        "z 'fd --version' | grep -q '^f
 check "fd aliases defined"                       "z 'whence -w fdf' | grep -q alias"
 check "git: no proxy on Linux"                   "[ -z \"\$(git config --get http.proxy)\" ]"
 check "git: no osxkeychain helper"               "! git config --get-all credential.helper | grep -q osxkeychain"
-check "git: lab-asus keeps tokens in a file"     "git config --get-all credential.helper | grep -q '^store --file'"
-check "git: no editor set (uses \$EDITOR)"        "[ -z \"\$(git config --get core.editor)\" ]"
+check "git: cache helper"                        "git config --get-all credential.helper | grep -q '^cache'"
+check "git: editor is one that exists"           "command -v \$(git config --get core.editor)"
 check "EDITOR resolves (vi without vim)"         "z 'whence -p \$EDITOR'"
 check "git: aliases still loaded"                "git config --get alias.lg"
 check "tmux copy-command is not pbcopy"          "! tmux -f ~/.config/tmux/tmux.conf start-server \\; show -s copy-command | grep -q pbcopy"
@@ -58,8 +62,7 @@ check "macOS-only commands not defined"          "! z 'whence costart xcode_spm_
 check "shared commands defined"                  "z 'whence tm devhelp use_jdk add_secret toolup'"
 check "use_jdk fails cleanly with no Components" "z 'use_jdk 17; echo rc=\$?' | grep -q 'rc=[1-9]'"
 check "a re-deploy is a no-op for drift"         "cd ~/r && sh ./install_copy.sh deploy --force 2>&1 | grep -q 'no local drift'"
-check "git platform file points at linux"        "grep -q config.linux ~/.config/git/platform"
-check "deploy names the host profile"            "grep -q 'lab-asus (user ak)' $T/deploy.log"
+check "git platform file comes from the answers"  "grep -q device.conf ~/.config/git/platform"
 check "deploy reports tools (bat via batcat)"    "grep -q 'bat (batcat)' $T/deploy.log"
 check "deploy lists missing tools with apt"      "! grep -q ' missing  — ' $T/deploy.log || grep -q 'To add them:  sudo apt install' $T/deploy.log"
 check "agents: guard hook merged"                "grep -q guard.sh ~/.claude/settings.json"

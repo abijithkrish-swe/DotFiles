@@ -1,9 +1,10 @@
-# blocklist.txt for lab-asus — commands agents must never run here. Replaces the
-# shared list: no toolshelf on this device, and agents may install tools (what
-# needs a yes first is in host-rules.txt). Same format, read by guard.sh:
+# blocklist.txt, "direct" rules — commands agents must never run. Used instead of
+# config/agents/blocklist.txt when a device chose agents=direct in setup: no
+# toolshelf, and agents may install tools (what needs a yes is in
+# host-rules.txt). Same format, read by guard.sh:
 #   <regex> ## [always] <reason shown to the agent>
 # This is a speed bump with clear messages, not a wall: a script an agent runs
-# can read whatever the user can. Docs/Linux.md, "Agents on lab-asus".
+# can read whatever the user can. Docs/Setup.md, "Agent rules".
 #!hint Ask the user to run it themselves if it is really needed.
 
 # --- root and system packages -------------------------------------------------
@@ -25,10 +26,12 @@ GIT_TRACE_REDACT=(0|false)\b ## [always] this would print the user's tokens
 (^|[\s;&|(`])(cat|less|more|head|tail|bat|batcat|nl|tac|sed|awk|cut|sort|strings|base64|xxd|od|source|\.|curl|scp|rsync)\s+([^;&|\n]*[\s/@])?\.env(\.(local|production|prod|development|dev|staging|test))?(?=$|[\s"';|&)]) ## .env files hold secrets: ask the user for what you need (.env.example is fine)
 (^|[\s;&|(`])(cp|mv|ln)\s+([^;&|\n]*[\s/])?\.env(\.(local|production|prod|development|dev|staging|test))?\s+[^\s;&|] ## .env files hold secrets: don't copy them (.env.example is fine)
 
+(^|[\s;&|(`])security\s+(find-(generic|internet)-password|dump-keychain|export)\b ## [always] the macOS keychain holds the user's logins
+
 # --- config commands and the rules themselves -----------------------------------
-install_copy\.sh\s+(deploy|sync|agents|identity|backup\s+restore)\b ## [always] install_copy.sh deploy/sync/agents/identity/restore change the home and agent configs — the user runs them
+install_copy\.sh\s+(setup|deploy|sync|agents|identity|backup\s+restore)\b ## [always] install_copy.sh setup/deploy/sync/agents/identity/restore change the home and agent configs — the user runs them
 (^|[\s;&|(`])(\S*/)?claude\s+(mcp\s+(add|add-json|add-from-claude-desktop|remove)|config\s+(set|add|remove))\b ## [always] these change Claude Code's config — the user runs them
 (^|[\s;&|(`])(\S*/)?codex\s+mcp\s+(add|remove)\b ## [always] codex mcp add/remove changes Codex's config — the user runs it
-(>>?\|?|(^|[\s;&|(`])(tee|cp|mv|rm|ln|chmod|chown|truncate|install|rsync|dd)\b|(^|[\s;&|(`])sed\s+(-\S+\s+)*-i|(^|[\s;&|(`])perl\s+-\S*i)[^\n;&|]*(\.config/|XDG_CONFIG_HOME\}?/)agents(/|\b) ## [always] the agent rules are the user's to change (in the dotfiles repo)
+(>>?\|?|(^|[\s;&|(`])(tee|cp|mv|rm|ln|chmod|chown|truncate|install|rsync|dd)\b|(^|[\s;&|(`])sed\s+(-\S+\s+)*-i|(^|[\s;&|(`])perl\s+-\S*i)[^\n;&|]*(\.config/|XDG_CONFIG_HOME\}?/)(agents|dotfiles)(/|\b) ## [always] the agent rules are the user's to change (in the dotfiles repo)
 (>>?\|?|(^|[\s;&|(`])(tee|cp|mv|rm|ln|chmod|chown|truncate|install|rsync|dd)\b|(^|[\s;&|(`])sed\s+(-\S+\s+)*-i|(^|[\s;&|(`])perl\s+-\S*i)[^\n;&|]*(\.claude|claude-personal)/settings(\.local)?\.json ## [always] Claude Code settings are the user's to change
 (>>?\|?|(^|[\s;&|(`])(tee|cp|mv|rm|ln|chmod|chown|truncate|install|rsync|dd)\b|(^|[\s;&|(`])sed\s+(-\S+\s+)*-i|(^|[\s;&|(`])perl\s+-\S*i)[^\n;&|]*\.codex/(AGENTS\.md|config\.toml|rules/) ## [always] Codex's rules and MCP config are the user's to change

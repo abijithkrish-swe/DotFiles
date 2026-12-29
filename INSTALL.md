@@ -2,6 +2,10 @@
 
 Step-by-step instructions to set up these dotfiles on a new machine.
 
+**New here, or on Linux or WSL?** `sh install_copy.sh setup` asks what you want and
+does the rest: [Docs/Setup.md](Docs/Setup.md). The full list below is the
+complete Mac setup, with toolshelf and observability.
+
 ---
 
 ## 🖥 New device: full setup, in order
@@ -109,6 +113,7 @@ nothing.
 
 | Command | What it does |
 |---------|--------------|
+| `setup [--defaults\|--show]` | New device: a wizard asks what you want, then deploys. Run again to change it. |
 | `deploy [--force]` | Fresh install, repo → `$HOME`. |
 | `sync [--force]` | Bidirectional reconcile; pick a direction per change. |
 | `backup list` | List backup timestamps under `Backup/`. |

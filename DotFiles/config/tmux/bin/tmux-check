@@ -47,6 +47,7 @@ print -r -- "${B}Copying${N}"
 if [[ $OSTYPE == darwin* ]]; then want=pbcopy
 elif (( $+commands[wl-copy] )); then want=wl-copy
 elif (( $+commands[xclip] )); then want='xclip -selection clipboard'
+elif (( $+commands[clip.exe] )); then want=clip.exe
 else want=; fi
 
 v=$(t show -sv copy-command)

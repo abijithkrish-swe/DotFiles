@@ -3,6 +3,8 @@
 # install_copy.sh — manage dotfiles between repo and $HOME
 #
 # Verbs:
+#   setup                    New device: a short wizard asks what you want here,
+#                            then deploys. Answers stay on the device.
 #   deploy [--force]         repo → $HOME, fresh install (mirror ~/.zsh.d).
 #                            First reviews any local drift so you can fold edits
 #                            back to repo before they're overwritten.
@@ -41,134 +43,57 @@ say() { printf '%s\n' "$*"; }
 die() { printf '%s\n' "❌ $*" >&2; exit 1; }
 
 # -----------------------------------------------------------------------------
-# Platform. macOS is the main target. Linux is supported on Debian 13 only
-# (tests/linux/debian-test.sh); any other Linux stops here unless
-# DOTFILES_ALLOW_LINUX=1. On Linux, deploy skips the Mac-only config folders
-# and the agents verb skips the macOS sound hooks.
+# Platform and device. What a device gets is its own choice (install_copy.sh
+# setup → ~/.config/dotfiles/device.conf, DotFiles/setup/wizard.sh). A Mac that
+# never ran setup gets everything; Linux (WSL included) runs setup first.
 # -----------------------------------------------------------------------------
 case "$(uname -s)" in
   Darwin) DOT_OS=macos ;;
   Linux)  DOT_OS=linux ;;
   *)      DOT_OS=other ;;
 esac
-# ~/.config/<name> folders that only make sense on macOS: docker (keychain
-# credential store, Colima context) and colima.
-MACOS_ONLY_CONFIG="docker colima"
-# DotFiles/hosts/<device>/ when that device's profile is active (platform_guard
-# sets it, on Linux only); empty = shared files only. DotFiles/hosts/README.md.
-HOST_DIR=""
+. "$REPO_DIR/DotFiles/setup/wizard.sh"
 
-platform_guard() {
+platform_guard() {   # <verb>
   case "$DOT_OS" in
-    macos) return 0 ;;
-    other) die "unsupported OS: $(uname -s) (macOS, or Debian 13 Linux)" ;;
+    other) die "unsupported system: $(uname -s). Use macOS or Linux; on Windows, use WSL and run this inside it." ;;
+    linux)
+      case "$1" in setup|backup|identity|mission-control|aiorca) return 0 ;; esac
+      device_set_up || die "this device isn't set up yet. Run: sh install_copy.sh setup" ;;
   esac
-  os_id=""; os_ver=""; os_name="unknown Linux"
-  if [ -r /etc/os-release ]; then
-    os_id="$(. /etc/os-release && printf '%s' "${ID:-}")"
-    os_ver="$(. /etc/os-release && printf '%s' "${VERSION_ID:-}")"
-    os_name="$(. /etc/os-release && printf '%s' "${PRETTY_NAME:-$ID}")"
-  fi
-  if [ "$os_id" != debian ] || [ "${os_ver%%.*}" != 13 ]; then
-    if [ "${DOTFILES_ALLOW_LINUX:-}" = 1 ]; then
-      say "⚠️  $os_name: untested (Linux support is tested on Debian 13). Going on: DOTFILES_ALLOW_LINUX=1."
-    else
-      die "Linux support is tested on Debian 13 only; this is $os_name. To try anyway: DOTFILES_ALLOW_LINUX=1 sh install_copy.sh ..."
-    fi
-  fi
-  host="$(hostname 2>/dev/null || uname -n)"; host="${host%%.*}"
-  profile="${DOTFILES_PROFILE:-}"
-  if [ -z "$profile" ] && [ "$host" = lab-asus ] && [ "$(id -un)" = ak ]; then profile=lab-asus; fi
-  if [ -n "$profile" ] && [ -d "$REPO_DIR/DotFiles/hosts/$profile" ]; then
-    HOST_DIR="$REPO_DIR/DotFiles/hosts/$profile"
-  fi
-  if [ "$profile" = lab-asus ]; then
-    say "🐧 $os_name on lab-asus (user ak): Linux settings + the lab-asus profile (4 GB)."
-  else
-    say "🐧 $os_name on $host (user $(id -un)): Linux settings, ${profile:-no host} profile."
-  fi
-  if [ -n "$HOST_DIR" ]; then say "   Files for this device: DotFiles/hosts/$profile/ (used instead of the shared ones)."; fi
   return 0
 }
 
-# is_macos_only_config <name> — true on Linux for a Mac-only ~/.config folder
-is_macos_only_config() {
-  [ "$DOT_OS" = macos ] && return 1
-  for _mo in $MACOS_ONLY_CONFIG; do
-    if [ "$_mo" = "$1" ]; then return 0; fi
-  done
-  return 1
-}
-
-# is_host_skipped_config <name> — true when this device's skip-config lists it
-is_host_skipped_config() {
-  [ -n "$HOST_DIR" ] && [ -f "$HOST_DIR/skip-config" ] || return 1
-  grep -v '^[[:space:]]*#' "$HOST_DIR/skip-config" | grep -qxF -- "$1"
-}
-
-# linux_deps_report — read-only: which tools the shell modules use are on
-# this machine. Nothing here is required; each module skips itself when its
-# tool is missing. Installs nothing (the user runs apt).
-linux_deps_report() {
-  say ""
-  say "🧰 Tools the shell setup uses (missing ones only switch a feature off):"
-  _miss=""
-  # name | commands (any) | apt package | used for
-  while IFS='|' read -r _n _cmds _pkg _what; do
-    [ -n "$_n" ] || continue
-    _found=""
-    for _c in $_cmds; do
-      if command -v "$_c" >/dev/null 2>&1; then _found="$_c"; break; fi
-    done
-    if [ -n "$_found" ]; then
-      say "   ✅ $_n ($_found)  — $_what"
-    else
-      say "   ·  $_n missing  — $_what"
-      _miss="$_miss $_pkg"
-    fi
-  done <<'EOF'
-zsh|zsh|zsh|the shell itself
-git|git|git|git aliases, sync helpers, status line
-tmux|tmux|tmux|tm, tl, tk (46-tmux)
-bat|bat batcat|bat|cat → bat, man pages, --help colours
-fd|fd fdfind|fd-find|f, fdf, fdd, fzf file lists
-fzf|fzf|fzf|fuzzy pickers (opt-in toggles)
-zoxide|zoxide|zoxide|z (jump to folders)
-starship|starship|starship|prompt (oh-my-zsh theme otherwise)
-eza|eza|eza|ls/ll/lt with icons (plain ls otherwise)
-direnv|direnv|direnv|per-folder .envrc
-jq|jq|jq|Claude status line, agents verb
-curl|curl|curl|Claude folder hook
-python3|python3|python3|agents verb (merges Claude settings)
-perl|perl|perl|agent guard hook
-rsync|rsync|rsync|faster deploy (cp otherwise)
-vim|vim|vim|EDITOR (vi otherwise)
-EOF
-  if [ -n "$_miss" ]; then
-    say "   To add them:  sudo apt install$_miss"
-  fi
-  if ! locale -a 2>/dev/null | grep -qiE '^en_US\.utf-?8$'; then
-    say "   Locale: en_US.UTF-8 isn't generated, so the shell uses C.UTF-8."
-    say "           For en_US: sudo apt install locales && sudo dpkg-reconfigure locales"
-  fi
-  if [ ! -d "${COMPONENTS:-$HOME/Components}" ]; then
-    say "   Java / Python / Node: no ~/Components yet (use_jdk etc. need Linux builds"
-    say "           there plus their lines in the manifest; see Docs/Linux.md)."
-  fi
-  return 0
-}
-
-# ~/.config/git/platform includes this OS's git settings (config.macos or
-# config.linux, both deployed next to it). Written by deploy and sync.
+# ~/.config/git/platform: the git settings that depend on the device (editor,
+# proxy, where tokens are kept). Written by deploy and sync. A Mac that never
+# ran setup includes config.macos, deployed next to it.
 write_git_platform() {
-  case "$DOT_OS" in macos) _gp=config.macos ;; *) _gp=config.linux ;; esac
-  _gp_want="$(printf '# Written by install_copy.sh: git settings for this OS.\n[include]\n\tpath = ~/.config/git/%s\n' "$_gp")"
-  if [ -f "$GIT_CFG_DIR/platform" ] && [ "$(cat "$GIT_CFG_DIR/platform")" = "$_gp_want" ]; then
-    return 0
+  if device_skips git; then return 0; fi
+  _gp_new="$(mktemp "${TMPDIR:-/tmp}/git-platform.XXXXXX")"
+  if device_set_up; then
+    printf '# Written by install_copy.sh from ~/.config/dotfiles/device.conf.\n' > "$_gp_new"
+    git config -f "$_gp_new" core.editor "$(device_get editor vi)"
+    _gp_v="$(device_get git_proxy none)"
+    if [ "$_gp_v" != none ]; then git config -f "$_gp_new" http.proxy "$_gp_v"; fi
+    case "$(device_get git_login none)" in
+      keychain) git config -f "$_gp_new" credential.helper osxkeychain ;;
+      memory)   git config -f "$_gp_new" credential.helper "cache --timeout=28800" ;;
+      windows)  git config -f "$_gp_new" credential.helper "$(printf '%s' "$W_GCM" | sed 's/ /\\ /g')" ;;
+      file)     # one token per repo (useHttpPath); never deployed, synced or backed up
+        mkdir -p "$HOME/$SECRETS_REL"; chmod 700 "$HOME/$SECRETS_REL"
+        git config -f "$_gp_new" credential.helper "store --file ~/.config/secrets/git-credentials" ;;
+    esac
+    _gp=device.conf
+  else
+    _gp=config.macos
+    printf '# Written by install_copy.sh: git settings for this OS.\n[include]\n\tpath = ~/.config/git/%s\n' "$_gp" > "$_gp_new"
   fi
-  mkdir -p "$GIT_CFG_DIR"
-  printf '%s\n' "$_gp_want" > "$GIT_CFG_DIR/platform"
-  say "  ➡️  $GIT_CFG_DIR/platform → $_gp"
+  if ! cmp -s "$_gp_new" "$GIT_CFG_DIR/platform"; then
+    mkdir -p "$GIT_CFG_DIR"
+    cp "$_gp_new" "$GIT_CFG_DIR/platform"
+    say "  ➡️  $GIT_CFG_DIR/platform → $_gp"
+  fi
+  rm -f "$_gp_new"
   return 0
 }
 
@@ -188,6 +113,14 @@ usage() {
 Usage: install_copy.sh <verb> [options]
 
 Verbs:
+  setup  [--defaults|--show]
+                           Start here on a new device (macOS, Linux, WSL). Looks
+                           at the machine, asks what you want, shows the plan,
+                           then deploys. Run it again to change something.
+                           Answers: ~/.config/dotfiles/device.conf, not the repo.
+                           --defaults saves the suggestions without asking;
+                           --show prints this device's answers.
+
   deploy [--force]         Fresh install repo → $HOME.
                            Step 1: review local drift (home edits vs repo).
                                    Per file: fold to repo or discard.
@@ -255,12 +188,11 @@ Verbs:
 
   help                     Show this message.
 
-Platforms: macOS, and Debian 13 Linux (other Linux: DOTFILES_ALLOW_LINUX=1).
-  On Linux, deploy skips the Mac-only ~/.config folders (docker, colima),
-  writes git's Linux settings (~/.config/git/platform → config.linux) and
-  lists which tools the shell uses are installed. Docs/Linux.md.
+Platforms: macOS and Linux (tested on Debian 13), Windows through WSL. Linux
+  needs `setup` once before the other verbs. Docs/Setup.md.
 
 Examples:
+  install_copy.sh setup
   install_copy.sh deploy
   install_copy.sh deploy --force
   install_copy.sh sync
@@ -397,20 +329,19 @@ diff_two_files() {
 
 deploy_pairs() {
   printf "%s${TAB}%s${TAB}file\n"   "$REPO_DIR/DotFiles/zshrc" "$HOME/.zshrc"
-  printf "%s${TAB}%s${TAB}file\n"   "$REPO_DIR/DotFiles/vimrc" "$HOME/.vimrc"
+  printf "%s${TAB}%s${TAB}file\n"   "$REPO_DIR/DotFiles/vimrc" "$HOME/.vimrc" | if device_skips vimrc; then cat >/dev/null; else cat; fi
   printf "%s${TAB}%s${TAB}mirror\n" "$REPO_DIR/DotFiles/zsh.d" "$HOME/.zsh.d"
   if [ -d "$REPO_DIR/DotFiles/config" ]; then
     find "$REPO_DIR/DotFiles/config" -mindepth 1 -maxdepth 1 -print | while read -r item; do
       name="$(basename "$item")"
       [ "$name" = "secrets" ] && continue
-      if is_macos_only_config "$name"; then continue; fi
-      if is_host_skipped_config "$name"; then continue; fi
-      if [ -n "$HOST_DIR" ] && [ -d "$HOST_DIR/config/$name" ]; then
-        # per file: this device's copy when it has one, else the shared one
-        { ( cd "$item" && find . -type f ); ( cd "$HOST_DIR/config/$name" && find . -type f ); } \
+      if device_skips "$name"; then continue; fi
+      if [ "$name" = agents ] && [ "$(device_mode_agents)" = direct ]; then
+        # per file: the "direct" rules replace the shared file of that name
+        { ( cd "$item" && find . -type f ); ( cd "$SETUP_SRC/agents-direct" && find . -type f ); } \
           | sed 's|^\./||' | sort -u | while IFS= read -r f; do
-          if [ -f "$HOST_DIR/config/$name/$f" ]; then hsrc="$HOST_DIR/config/$name/$f"; else hsrc="$item/$f"; fi
-          printf "%s${TAB}%s${TAB}file\n" "$hsrc" "$HOME/.config/$name/$f"
+          if [ -f "$SETUP_SRC/agents-direct/$f" ]; then vsrc="$SETUP_SRC/agents-direct/$f"; else vsrc="$item/$f"; fi
+          printf "%s${TAB}%s${TAB}file\n" "$vsrc" "$HOME/.config/$name/$f"
         done
         continue
       fi
@@ -613,6 +544,16 @@ cmd_deploy() {
   done < "$changes"
 
   say "📋 Deploy plan: repo → \$HOME (~/.config/secrets is skipped)"
+  if [ -s "$drift" ] && device_set_up && [ ! -d "$HOME/.zsh.d" ]; then
+    say "   First deploy here. These files of yours are replaced, and backed up in $BACKUP_ROOT/$TS/home:"
+    cut -f1 "$drift" | sed 's/^/     /'
+    say "   Lines you want to keep go in ~/.zshrc.local, which stays yours."
+    say ""
+    : > "$drift"
+  fi
+  if [ ! -d "$HOME/.zsh.d" ] && ! device_set_up; then
+    say "   ℹ️  New Mac? \`install_copy.sh setup\` lets you choose what you want first. This deploys everything."
+  fi
   if [ -s "$drift" ]; then
     n_drift="$(wc -l < "$drift" | tr -d ' ')"
     say "⚠️  $n_drift local change(s) detected in \$HOME that deploy would overwrite/delete."
@@ -724,11 +665,12 @@ cmd_deploy() {
     esac
     say "  ➡️  $dest  ($mode)"
   done
-  mkdir -p "$HOME/.zshcache/sessions" "$HOME/.zshcache/zoxide" "$HOME/.zshcache/vim"
+  mkdir -p "$HOME/.zshcache/sessions" "$HOME/.zshcache/zoxide" "$HOME/.zshcache/vim/swap" "$HOME/.zshcache/vim/backup" "$HOME/.zshcache/vim/undo"
+  write_device_zsh
   write_git_platform
 
   # First deploy on a machine: no git identity yet.
-  if [ ! -f "$IDENTITY_FILE" ]; then
+  if [ ! -f "$IDENTITY_FILE" ] && ! device_skips git; then
     say ""
     if [ "$force" -eq 1 ]; then
       say "🪪 No git identity on this machine yet. Run: install_copy.sh identity"
@@ -742,9 +684,9 @@ cmd_deploy() {
   fi
 
   # Agent guardrails for Claude Code (merge into existing settings, backed up)
-  if [ -n "$(claude_config_dirs)" ]; then
+  if [ -n "$(claude_config_dirs)" ] && { [ "$(device_mode_agents)" != none ] || agents_present; }; then
     say ""
-    if [ "$force" -eq 1 ]; then
+    if [ "$force" -eq 1 ] || device_set_up; then   # setup already asked
       cmd_agents || true
     else
       ask "🛡️  Apply agent guardrails to Claude Code config (merge, backed up)? [Y/n]: "
@@ -755,7 +697,10 @@ cmd_deploy() {
     fi
   fi
 
-  if [ "$DOT_OS" = linux ]; then linux_deps_report; fi
+  if device_set_up; then
+    if [ "$DOT_OS" = linux ]; then w_detect; say ""; say "🧰 Tools for the parts this device uses:"; tools_report device; fi
+    case "${SHELL:-}" in */zsh) ;; *) say ""; say "   Your login shell isn't zsh yet:  chsh -s $(command -v zsh || echo /usr/bin/zsh)" ;; esac
+  fi
 
   say ""
   say "✅ deploy complete. Backup root: $BACKUP_ROOT/$TS"
@@ -906,6 +851,7 @@ cmd_sync() {
   strip_repo_identity
   # git config now includes ~/.config/git/platform; make sure it exists
   if [ -f "$GIT_CFG_DIR/config" ]; then write_git_platform; fi
+  write_device_zsh
 
   say ""
   say "✅ sync complete. Backup root: $BACKUP_ROOT/$TS"
@@ -1042,18 +988,70 @@ claude_config_dirs() {
   return 0   # set -e: a missing last dir must not fail `dirs="$(claude_config_dirs)"`
 }
 
+# Are our guardrails in a Claude config already?
+agents_present() {
+  claude_config_dirs | while IFS= read -r d; do grep -qs 'agents/guard\.sh' "$d/settings.json" && echo yes; done | grep -q yes
+}
+
+# On a device that ran setup, its answers choose the fragment: the toolshelf
+# rules (config/agents), the direct ones (setup/agents-direct) or none, with or
+# without telemetry and the push guard. What an earlier choice merged and this
+# one doesn't want is taken out again; the user's own entries stay.
 # Merge DotFiles/config/agents/claude-settings.json into <dir>/settings.json:
 # permission lists are unioned, our PreToolUse hook replaces an older copy of
 # itself; everything else in the file is kept as is (order preserved).
 merge_claude_settings() {
   target="$1"; frag="$2"; label="${3:-claude}"
+  dev_mode=""; if device_set_up; then dev_mode="$(device_mode_agents)"; fi
+  dev_tel=off; if feature_on observability; then dev_tel=on; fi
+  DEV_MODE="$dev_mode" DEV_TEL="$dev_tel" DEV_PUSH="$(device_get agent_push guarded)" \
+  DEV_COMPONENTS="$(device_components_dir)" DEV_DIRECT="$SETUP_SRC/agents-direct/claude-settings.json" \
   /usr/bin/python3 - "$target" "$frag" "$label" <<'PY'
-import json, os, sys
+import copy, json, os, sys
 target, frag, label = sys.argv[1], sys.argv[2], sys.argv[3]
 cur = json.load(open(target)) if os.path.exists(target) and os.path.getsize(target) else {}
 before = json.dumps(cur, sort_keys=True)
 f = json.load(open(frag))
 changes = []
+mode = os.environ.get("DEV_MODE", "")
+if mode:
+    shared = f
+    direct = json.loads(open(os.environ["DEV_DIRECT"]).read().replace("{components_dir}", os.environ["DEV_COMPONENTS"]))
+    f = copy.deepcopy({"toolshelf": shared, "direct": direct}.get(mode, {}))
+    def cmds(e): return {h.get("command", "") for h in e.get("hooks", [])}
+    def is_tel(e): return any("claude-folder-hook" in c for c in cmds(e))
+    if os.environ["DEV_TEL"] == "on" and mode != "none":
+        f["env"] = shared["env"]
+        for ev, es in shared["hooks"].items():
+            have = f.setdefault("hooks", {}).setdefault(ev, [])
+            have += [e for e in es if is_tel(e) and e not in have]
+    else:
+        f.pop("env", None)
+        f["hooks"] = {ev: [e for e in es if not is_tel(e)] for ev, es in f.get("hooks", {}).items()}
+    if os.environ["DEV_PUSH"] == "free":
+        for es in f.get("hooks", {}).values():
+            for e in es:
+                e["hooks"] = [h for h in e["hooks"] if "claude-push-guard" not in h["command"]]
+    # take out what an earlier choice merged
+    want_cmds = {c for es in f.get("hooks", {}).values() for e in es for c in cmds(e)}
+    known_cmds = {c for x in (shared, direct) for es in x["hooks"].values() for e in es for c in cmds(e)}
+    for x in (shared, direct):
+        for k, items in x.get("permissions", {}).items():
+            have = cur.get("permissions", {}).get(k, [])
+            for item in items:
+                if item in have and item not in f.get("permissions", {}).get(k, []):
+                    have.remove(item); changes.append(f"permissions.{k} - {item}")
+    for ev in list(cur.get("hooks", {})):
+        for e in list(cur["hooks"][ev]):
+            c = cmds(e)
+            if c and c <= known_cmds and not c & want_cmds:
+                cur["hooks"][ev].remove(e); changes.append(f"hooks.{ev} - {', '.join(sorted(c))}")
+        if not cur["hooks"][ev]: del cur["hooks"][ev]
+    for k, v in shared.get("env", {}).items():
+        if k not in f.get("env", {}) and cur.get("env", {}).get(k) == v.replace("{agent_config}", label):
+            del cur["env"][k]; changes.append(f"env.{k} -")
+    if "statusLine" not in f and cur.get("statusLine") == shared.get("statusLine"):
+        del cur["statusLine"]; changes.append("statusLine -")
 perm = cur.setdefault("permissions", {})
 for k, items in f.get("permissions", {}).items():
     lst = perm.setdefault(k, [])
@@ -1094,6 +1092,11 @@ if "statusLine" in f and cur.get("statusLine") != f["statusLine"]:
     was = cur.get("statusLine", {}).get("command") if isinstance(cur.get("statusLine"), dict) else None
     changes.append(f"statusLine = {f['statusLine'].get('command')}" + (f"  (was {was})" if was else ""))
     cur["statusLine"] = f["statusLine"]
+if mode:
+    for k in ("permissions", "hooks", "env"):
+        if isinstance(cur.get(k), dict):
+            cur[k] = {a: b for a, b in cur[k].items() if b not in ([], {})}
+            if not cur[k]: del cur[k]
 if json.dumps(cur, sort_keys=True) != before:
     with open(target, "w") as fh:
         json.dump(cur, fh, indent=2)
@@ -1112,12 +1115,10 @@ cmd_agents() {
   else
     [ -x /usr/bin/python3 ] || die "agents needs /usr/bin/python3 (sudo apt install python3)"
   fi
-  settings_src="$AGENTS_SRC/claude-settings.json"
-  if [ -n "$HOST_DIR" ] && [ -f "$HOST_DIR/config/agents/claude-settings.json" ]; then
-    settings_src="$HOST_DIR/config/agents/claude-settings.json"
-  fi
-  [ -f "$settings_src" ] || die "missing $settings_src"
-  if [ ! -x "$AGENTS_HOME/guard.sh" ] || [ ! -f "$AGENTS_HOME/blocklist.txt" ] || [ ! -f "$AGENTS_HOME/host-rules.txt" ]; then
+  [ -f "$AGENTS_SRC/claude-settings.json" ] || die "missing $AGENTS_SRC/claude-settings.json"
+  mode="$(device_mode_agents)"
+  if [ "$mode" = none ]; then :
+  elif [ ! -x "$AGENTS_HOME/guard.sh" ] || [ ! -f "$AGENTS_HOME/blocklist.txt" ] || [ ! -f "$AGENTS_HOME/host-rules.txt" ]; then
     say "⚠️  $AGENTS_HOME/guard.sh, blocklist.txt or host-rules.txt not deployed yet; run: install_copy.sh deploy"
     say "   (the hook fails closed and would block every Bash command until then)"
     return 1
@@ -1141,10 +1142,16 @@ cmd_agents() {
       */claude-personal) label=myclaude ;;
       *) label=$(basename "$d") ;;
     esac
-    merge_claude_settings "$d/settings.json" "$settings_src" "$label"
+    merge_claude_settings "$d/settings.json" "$AGENTS_SRC/claude-settings.json" "$label"
 
     import_line='@~/.config/agents/AGENTS.md'
-    if [ -f "$d/CLAUDE.md" ] && grep -qxF "$import_line" "$d/CLAUDE.md"; then
+    if [ "$mode" = none ]; then
+      if [ -f "$d/CLAUDE.md" ] && grep -qxF "$import_line" "$d/CLAUDE.md"; then
+        grep -vxF -e "$import_line" -e '# Agent rules (dotfiles: DotFiles/config/agents/AGENTS.md)' "$d/CLAUDE.md" > "$d/CLAUDE.md.tmp" || true
+        mv "$d/CLAUDE.md.tmp" "$d/CLAUDE.md"
+        say "    CLAUDE.md: - $import_line"
+      fi
+    elif [ -f "$d/CLAUDE.md" ] && grep -qxF "$import_line" "$d/CLAUDE.md"; then
       say "    CLAUDE.md: imports AGENTS.md (already)"
     else
       {
@@ -1158,7 +1165,7 @@ cmd_agents() {
   # Codex (the CLI and Codex in the ChatGPT app): it reads ~/.codex/AGENTS.md
   # and has no import, so it gets a copy of the same file.
   codex_home="${CODEX_HOME:-$HOME/.codex}"
-  if [ -d "$codex_home" ]; then
+  if [ -d "$codex_home" ] && [ "$mode" != none ]; then
     say "   $codex_home (Codex / ChatGPT)"
     if [ -f "$codex_home/AGENTS.md" ] && cmp -s "$AGENTS_HOME/AGENTS.md" "$codex_home/AGENTS.md"; then
       say "    AGENTS.md: up to date"
@@ -1477,9 +1484,10 @@ verb="${1:-}"
 shift 2>/dev/null || true
 case "$verb" in
   ''|help|-h|--help) ;;
-  *) platform_guard ;;
+  *) platform_guard "$verb" ;;
 esac
 case "$verb" in
+  setup)  cmd_setup "$@" ;;
   deploy) cmd_deploy "$@" ;;
   sync)   cmd_sync "$@" ;;
   backup) cmd_backup "$@" ;;

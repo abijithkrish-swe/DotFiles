@@ -55,7 +55,7 @@ org\.gradle\.java\.installations\.auto-download=true ## Gradle must not auto-pro
 # path-based write rules below can't see it. An agent could otherwise edit the
 # repo copy of the guardrails and apply it itself. Read-only verbs stay allowed
 # (install_copy.sh backup list/show, claude mcp list/get, claude config get/list).
-install_copy\.sh\s+(deploy|sync|agents|identity|backup\s+restore)\b ## [always] install_copy.sh deploy/sync/agents/identity/restore change your home and agent configs — the user runs them (agents edit the repo and print the command)
+install_copy\.sh\s+(setup|deploy|sync|agents|identity|backup\s+restore)\b ## [always] install_copy.sh setup/deploy/sync/agents/identity/restore change your home and agent configs — the user runs them (agents edit the repo and print the command)
 install\.sh\s+([^;&|\n]*\s)?--register\b ## [always] toolshelf install.sh --register rewrites Claude Code configs — the user runs it
 (^|[\s;&|(`])(\S*/)?claude\s+(mcp\s+(add|add-json|add-from-claude-desktop|remove)|config\s+(set|add|remove))\b ## [always] claude mcp add/remove and claude config set change Claude Code configs — the user runs them
 (^|[\s;&|(`])(\S*/)?codex\s+mcp\s+(add|remove)\b ## [always] codex mcp add/remove changes Codex's config — the user runs it

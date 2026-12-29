@@ -207,15 +207,15 @@ Auto-prefers `fd` then `rg` for the default file source.
 
 The repo sets no proxy. A machine's own proxy helper appends `http_proxy`/`https_proxy`/`no_proxy` to `~/.zshrc`; `install_copy.sh deploy` offers `[m]` to move them into `~/.zshrc.local` (never in the repo). `01-security.zsh` only sets `NODE_EXTRA_CA_CERTS` when `~/.config/zero-trust-certs.pem` exists. toolshelf and `dockrun --net` use whatever `https_proxy` is set (localhost only).
 
-### Linux (Debian 13, branch `feature/linux-support`, not merged)
+### Device setup, Linux and WSL (`install_copy.sh setup`; branch `feature/linux-support`, not merged)
 
-macOS is the main platform. On Linux the installer runs only on Debian 13 (other distros need `DOTFILES_ALLOW_LINUX=1`). `05-platform.zsh` sets `DOTFILES_OS` and skips the Mac-only modules through `DOTFILES_SKIP`, which `~/.zshrc` reads. `42-bat`/`43-fd` handle Debian's `batcat`/`fdfind`. git's OS-specific settings (editor, proxy, credential helper) live in `config.macos`/`config.linux`, selected by `~/.config/git/platform`, which deploy writes. On Linux, deploy skips `~/.config/docker` and `colima`, and prints which tools are present.
+`setup` is a wizard for any device (macOS, Linux, WSL): detects the machine, asks to check installed tools, asks what's wanted, shows a plan that can be edited by number, saves, deploys. **The repo holds choices, never device details** (no hostnames, user names or machine-specific lists): answers are in `~/.config/dotfiles/device.conf`, and `deploy` turns them into `device.zsh` next to it, read by `05-platform.zsh` (`DOTFILES_DEVICE`, `DOTFILES_SKIP`). Code: `DotFiles/setup/wizard.sh`; optional parts: one line each in `DotFiles/setup/features.conf`; settings with values (components folder and list, tool caches, history, keys, editor, low memory, agent rules, git login, proxy): `W_SETTINGS` in the wizard.
 
-**Per-device files:** `DotFiles/hosts/<device>/` (used on Linux when that profile is active). `config/<app>/<file>` replaces the shared file at deploy, `skip-config` lists configs not deployed there. See `DotFiles/hosts/README.md`.
+- **No `device.conf`:** a Mac deploys everything, as before setup existed; Linux verbs stop and ask for `setup`.
+- **`agents=direct`** (no toolshelf) deploys `DotFiles/setup/agents-direct/` over `config/agents/`. On such a device its `~/.config/agents/AGENTS.md` replaces the toolshelf rules in this file: agents run tools directly, installs ask, `sudo`/`apt`/`curl | sh`/keys are blocked, and `claude-push-guard.pl` asks before pushes to `main`/`master` and blocks force pushes.
+- Tests: `sh tests/setup/setup-test.sh` (no Docker), `sh tests/linux/debian-test.sh` (Docker), and on the Mac `zsh -f tests/linux/macos-parity.zsh` and `tests/installer/deploy-test.zsh`: a Mac without setup must stay identical.
 
-**lab-asus** (host lab-asus + user ak: headless, 4 GB): profile `zsh.d/profile/lab-asus.zsh` (memory caps), its own `components.conf` (Linux builds under `~/Components`; Node 26.7.0), and its own agent rules: no toolshelf, no Docker, no telemetry. **On that device its `~/.config/agents/AGENTS.md` replaces the toolshelf rules in this file:** agents run `node`/`npm`/`python3` directly; installs into `~/Components` and global installs ask; `sudo`, `apt`, `curl | sh`, `~/.ssh` and token files are blocked. `claude-push-guard.pl` lets pushes to feature branches run, asks before every push to `main`/`master`, and blocks force pushes and remote branch deletion. git tokens (one per repo) are in `~/.config/secrets/git-credentials`.
-
-Every change must keep macOS identical: `zsh -f tests/linux/macos-parity.zsh` (login shell vs `main`, on the Mac), `sh tests/linux/debian-test.sh` (Docker, Debian 13 home) and `sh tests/linux/host-test.sh` (on lab-asus, no Docker, throwaway home). Details, results and open items: `Docs/Linux.md`.
+Details: `Docs/Setup.md`, `Docs/Linux.md`.
 
 ### Installer (`install_copy.sh`)
 

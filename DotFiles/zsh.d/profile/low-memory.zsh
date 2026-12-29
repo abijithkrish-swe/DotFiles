@@ -1,6 +1,5 @@
-# lab-asus: home-lab laptop, Debian 13, 4 GB RAM, user ak.
-# Loaded by 98-profile.zsh when host is lab-asus and user is ak (or
-# DOTFILES_PROFILE=lab-asus). Every value only fills in what isn't set, so
+# low-memory: a machine with about 4 GB of RAM (setup's low_memory=on).
+# Loaded by 98-profile.zsh. Every value only fills in what isn't set, so
 # ~/.zshrc.local or the environment can override it.
 #
 # 4 GB has to hold the desktop or SSH session, an agent CLI (Claude Code is

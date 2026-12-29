@@ -15,6 +15,8 @@ setopt HIST_VERIFY               # Show command with history expansion before ru
 # Default: Share history between active terminals
 setopt SHARE_HISTORY             # Share history across sessions
 
+[[ ${DOTFILES_DEVICE[history_shared]} == off ]] && unsetopt SHARE_HISTORY   # setup's answer
+
 # --- IDE ISOLATION ---
 # IDEs (VS Code, IntelliJ) use their own history file (set in 10-env-path.zsh).
 # We also want to disable "live sharing" to prevent noise/clutter in IDE terminals.

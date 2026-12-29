@@ -201,6 +201,16 @@ open(my $hf, '<:encoding(UTF-8)', $host_rules) or do {
 my $cmd_start = '(?:^|[;&|(`\n]|\$\()\s*'
   . '(?:(?:[A-Za-z_]\w*=\S*|(?:\S*/)?env(?:\s+-\S+)*|time|command|exec|nohup|xargs(?:\s+-\S+)*)\s+)*';
 
+# {TOOLS}: this device's tool folder (setup's components_dir), in any spelling.
+my $tools_dir = '~/Components';
+if (open(my $df, '<', ($ENV{XDG_CONFIG_HOME} || "$ENV{HOME}/.config") . '/dotfiles/device.conf')) {
+  while (<$df>) { $tools_dir = $1 if /^components_dir=(\S+)/ }
+}
+$tools_dir =~ s{^~(?=/)}{$ENV{HOME}};
+my $tools_rx = '(?:\$\{?COMPONENTS\}?|' . (index($tools_dir, "$ENV{HOME}/") == 0
+  ? '(?:~|\$\{?HOME\}?|' . quotemeta($ENV{HOME}) . ')' . quotemeta(substr($tools_dir, length $ENV{HOME}))
+  : quotemeta($tools_dir)) . ')';
+
 my @ask;
 while (my $line = <$hf>) {
   chomp $line;
@@ -211,6 +221,7 @@ while (my $line = <$hf>) {
   my $is_ask = $re =~ s/^ask://;
   my $raw = $re =~ s/^raw://;          # match with quoted text left in
   $re =~ s/\{CMD\}/$cmd_start/g;
+  $re =~ s/\{TOOLS\}/$tools_rx/g;
   my $rx = eval { qr/$re/m } or next;
   next unless ($raw ? $code : $host_code) =~ $rx;
   (my $m = $&) =~ s/^[\s;&|(`]+//;

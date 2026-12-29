@@ -28,7 +28,7 @@ my @must = (
   ['add or upgrade a project dependency, ask',     'rule: ask before dependencies'],
   ['Do not read or show secrets',                  'rule: no secrets'],
 );
-# lab-asus has its own rules (no toolshelf, agents may install after a yes)
+# the "direct" rules (no toolshelf, agents may install after a yes)
 @must = (
   ['There is no toolshelf',                        'rule: tools run directly'],
   ['The user approves these commands',             'rule: installs need a yes'],
@@ -36,7 +36,7 @@ my @must = (
   ['Push only to feature branches',                'rule: feature branches only'],
   ['only after the user approves',                 'rule: merges need a yes'],
   ['Do not read, copy or show secrets',            'rule: no secrets'],
-) if $file =~ m{hosts/lab-asus/};
+) if $file =~ m{agents-direct/};
 for my $must (@must) {
   my ($re, $what) = @$must;
   check(scalar($raw =~ /$re/), $what);   # scalar: a failed match in list context is ()
