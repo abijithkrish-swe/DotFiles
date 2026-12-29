@@ -21,7 +21,7 @@ mkdir -p $T/plain
 
 run() {  # dir [extra json] → both lines, colours kept
   local extra=${2:-}
-  print -r -- "{\"model\":{\"display_name\":\"Opus 5.5\"},\"workspace\":{\"current_dir\":\"$1\"$extra},\"context_window\":{\"used_percentage\":31.4,\"context_window_size\":1000000},\"rate_limits\":{\"five_hour\":{\"used_percentage\":22},\"seven_day\":{\"used_percentage\":74}}${3:-}}" | bash $SL
+  print -r -- "{\"model\":{\"display_name\":\"Opus 5.5\"},\"workspace\":{\"current_dir\":\"$1\"$extra},\"context_window\":{\"used_percentage\":31.4,\"context_window_size\":1000000,\"total_input_tokens\":124300},\"rate_limits\":{\"five_hour\":{\"used_percentage\":22},\"seven_day\":{\"used_percentage\":74}}${3:-}}" | bash $SL
 }
 show() { print "   --- $1"; print -r -- "$2" | sed 's/^/   /'; }
 
@@ -42,7 +42,8 @@ out=$(run $T/detached);             show "detached HEAD in a worktree" "$out"
 ok "detached: @sha"                        '[[ $(print -r -- $out | plain | head -1) == "[Opus 5.5]  wt:detached  @"[0-9a-f]* ]]'
 out=$(run $T/plain);                show "outside git" "$out"
 ok "outside git: model only"               '[[ $(print -r -- $out | plain | head -1) == "[Opus 5.5]" ]]'
-ok "line 2: context and limits"            '[[ $(print -r -- $out | plain | tail -1) == "Context:███░░░░░░░ 31%/1M   5h:██░░░░░░░░ 22%   7d:███████░░░ 74%" ]]'
+ok "line 2: context and limits"            '[[ $(print -r -- $out | plain | tail -1) == "Context:███░░░░░░░ 31% (124k)   5h:██░░░░░░░░ 22%   7d:███████░░░ 74%" ]]'
+ok "the model's full window size isn't shown" '[[ $out != *1M* ]]'
 ok "7d at 74% is yellow"                   '[[ $out == *$'"'"'\033[33m7d:'"'"'* ]]'
 out=$(print '{}' | bash $SL)
 ok "empty input: no crash, still two lines" '[[ $(print -r -- $out | wc -l | tr -d " ") == 2 ]]'

@@ -3,7 +3,7 @@
 # claude-settings.json, refreshed every 5 s and on Claude's own events).
 #
 #   [Opus 5.5]  wt:payments-fix  feature/payments
-#   Context:███░░░░░░░ 31%/1M   5h:██░░░░░░░░ 22%   7d:█░░░░░░░░░ 9%
+#   Context:███░░░░░░░ 31% (124k)   5h:██░░░░░░░░ 22%   7d:█░░░░░░░░░ 9%
 #
 # Line 1: the model, then where this session works:
 #   - in a linked git worktree: "wt:<name>" (cyan), then its branch (orange).
@@ -14,7 +14,10 @@
 # The worktree name comes from Claude (worktree.name for `claude --worktree`
 # sessions, workspace.git_worktree for any linked worktree), else from git
 # itself (--git-dir differs from --git-common-dir), so any Claude version works.
-# Line 2: context use, and the 5-hour and 7-day limits (green / yellow ≥70 /
+# Line 2: context use as Claude Code reports it, a percentage of the auto-compact
+# window (since v2.1.336; not of the model's full window, so near 100% means it
+# is about to compact), with the tokens in use. The window's own size isn't in
+# the JSON: context_window_size is the model's, so don't print it here. Then the 5-hour and 7-day limits (green / yellow ≥70 /
 # red ≥90) when Claude reports them.
 # Lives in ~/.config/agents/ (Claude-only files there start with claude-):
 # deploy backs it up and restores it, and agents can't edit that folder,
@@ -25,9 +28,9 @@ input=$(cat)
 JQ=$(command -v jq || echo /usr/bin/jq)
 
 # One jq call; \x1f between fields (a tab would collapse empty fields).
-IFS=$'\x1f' read -r model_full cwd ctx_pct_raw ctx_size five_pct seven_pct wt_claude wt_branch_claude < <(
+IFS=$'\x1f' read -r model_full cwd ctx_pct_raw ctx_used five_pct seven_pct wt_claude wt_branch_claude < <(
   "$JQ" -r '[.model.display_name // "", (.workspace.current_dir // .cwd // ""),
-             (.context_window.used_percentage // 0), (.context_window.context_window_size // 0),
+             (.context_window.used_percentage // 0), (.context_window.total_input_tokens // 0),
              (.rate_limits.five_hour.used_percentage // ""), (.rate_limits.seven_day.used_percentage // ""),
              (.worktree.name // .workspace.git_worktree // ""), (.worktree.branch // "")]
             | map(tostring) | join("\u001f")' <<<"$input" 2>/dev/null)
@@ -87,7 +90,9 @@ echo ""
 # --- Line 2 ---
 ctx_pct=$(printf '%.0f' "${ctx_pct_raw:-0}" 2>/dev/null || echo 0)
 (( ctx_pct < 0 )) && ctx_pct=0; (( ctx_pct > 100 )) && ctx_pct=100
-echo -n "Context:$(make_bar "$ctx_pct") ${ctx_pct}%/$(fmt_tokens "${ctx_size%.*}")"
+echo -n "Context:$(make_bar "$ctx_pct") ${ctx_pct}%"
+ctx_used=${ctx_used%.*}
+if (( ${ctx_used:-0} > 0 )); then echo -n " ($(fmt_tokens "$ctx_used"))"; fi
 for pair in "5h:$five_pct" "7d:$seven_pct"; do
   label=${pair%%:*} pct=${pair#*:}
   [[ -n "$pct" ]] || continue
