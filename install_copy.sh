@@ -933,6 +933,11 @@ for k, v in f.get("env", {}).items():
     if env.get(k) != v:
         changes.append(f"env.{k} = {v}" + (f"  (was {env[k]})" if k in env else ""))
         env[k] = v
+# statusLine: ours replaces whatever was there (one status line per config).
+if "statusLine" in f and cur.get("statusLine") != f["statusLine"]:
+    was = cur.get("statusLine", {}).get("command") if isinstance(cur.get("statusLine"), dict) else None
+    changes.append(f"statusLine = {f['statusLine'].get('command')}" + (f"  (was {was})" if was else ""))
+    cur["statusLine"] = f["statusLine"]
 if json.dumps(cur, sort_keys=True) != before:
     with open(target, "w") as fh:
         json.dump(cur, fh, indent=2)

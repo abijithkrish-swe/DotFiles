@@ -50,6 +50,11 @@ check "agents exits 0 with both configs"           "(( rc == 0 ))"
 check "telemetry label for claude-personal is myclaude" "grep -q '\"OTEL_RESOURCE_ATTRIBUTES\": \"agent.config=myclaude\"' $h/.config/claude-personal/settings.json"
 check "the user's own env keys are kept"           "grep -q '\"MY_OWN_VAR\": \"keep-me\"' $h/.config/claude-personal/settings.json"
 check "a re-run changes nothing"                   "[[ \"\$(cd $repo && HOME=$h sh install_copy.sh agents 2>&1 | grep -c 'env\\.')\" == 0 ]]"
+# status line: ours replaces an older one; a re-run leaves it alone
+jq '.statusLine = {"type":"command","command":"/old/statusline-command.sh"}' $h/.claude/settings.json >| $h/sl.json && mv $h/sl.json $h/.claude/settings.json
+out=$(cd $repo && HOME=$h sh install_copy.sh agents 2>&1); rc=$?
+check "statusLine replaced, old one reported"      "[[ \$(jq -r .statusLine.command $h/.claude/settings.json) == '\$HOME/.config/agents/statusline.sh' && \$(jq -r .statusLine.refreshInterval $h/.claude/settings.json) == 5 ]] && print -r -- \"\$out\" | grep -q 'was /old/statusline-command.sh'"
+check "statusLine: a re-run changes nothing"       "! (cd $repo && HOME=$h sh install_copy.sh agents 2>&1 | grep -q statusLine)"
 # retired entries go; the user's own deny entries stay; guard hook covers toolshelf run (guide mode)
 print -r -- '{"permissions": {"ask": ["mcp__toolshelf__run"], "deny": ["Bash(brew install:*)", "Bash(my-own:*)", "Bash(sudo:*)"]}}' >| $h/.config/claude-personal/settings.json
 out=$(cd $repo && HOME=$h sh install_copy.sh agents 2>&1); rc=$?

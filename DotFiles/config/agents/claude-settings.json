@@ -77,6 +77,11 @@
       ]
     }
   },
+  "statusLine": {
+    "type": "command",
+    "command": "$HOME/.config/agents/statusline.sh",
+    "refreshInterval": 5
+  },
   "hooks": {
     "PreToolUse": [
       {
