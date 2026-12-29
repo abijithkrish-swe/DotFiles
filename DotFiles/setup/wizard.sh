@@ -349,10 +349,16 @@ w_scan_components() {
     done
   done
 }
+# where an archive would be unpacked: next to it, in a folder named by its version
+w_archive_dir() {
+  w_ver="$(basename "$1" | grep -oE '[0-9]+(\.[0-9]+)+' | head -1)"
+  printf '%s\n' "$(dirname "$1")/${w_ver:-VERSION}"
+}
 # archives lying in the folder, not unpacked yet
 w_scan_archives() {
   for w_f in "$1"/*/*.tar.gz "$1"/*/*.tgz "$1"/*/*.tar.xz "$1"/*/*.zip; do
-    if [ -f "$w_f" ]; then printf '%s\n' "$w_f"; fi
+    [ -f "$w_f" ] || continue
+    if [ ! -d "$(w_archive_dir "$w_f")" ]; then printf '%s\n' "$w_f"; fi
   done
 }
 w_version_sort() { sort -t. -k1,1n -k2,2n -k3,3n; }
@@ -384,7 +390,7 @@ w_own_manifest() {
   if [ -s "$w_tmp.new" ]; then
     say ""; say "🧩 Versions in $w_cdir that aren't approved yet:"; sed 's/^/     /' "$w_tmp.new"
     if w_yes "   Approve them on this device?" y; then
-      w_auto=""; if w_yes "   Switch on the newest of each at login?" y; then w_auto=1; fi
+      w_auto=""; if w_yes "   Switch on the newest of each at login? (no: run use_<tool> in each shell; agents won't find it)" y; then w_auto=1; fi
       for w_tool in $(cut -d' ' -f1 "$w_tmp.new" | sort -u); do
         w_newest=""
         if ! awk -v t="$w_tool" '$1 == t && / default/ { f = 1 } END { exit !f }' "$w_tmp"; then
@@ -500,10 +506,10 @@ cmd_setup() {
     if [ -n "$w_arch" ]; then
       say ""; say "📦 Downloaded but not unpacked (unpack to <folder>/<version>/, then run setup again):"
       printf '%s\n' "$w_arch" | while IFS= read -r w_f; do
-        w_ver="$(basename "$w_f" | grep -oE '[0-9]+(\.[0-9]+)+' | head -1)"; w_d="$(dirname "$w_f")/${w_ver:-VERSION}"
+        w_d="$(w_archive_dir "$w_f")"
         case "$w_f" in
           *.zip) say "     $w_f" ;;
-          *) if [ ! -d "$w_d" ]; then say "     mkdir '$w_d' && tar xf '$w_f' -C '$w_d' --strip-components=1"; fi ;;
+          *) say "     mkdir '$w_d' && tar xf '$w_f' -C '$w_d' --strip-components=1" ;;
         esac
       done
     fi

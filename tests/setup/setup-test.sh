@@ -56,7 +56,9 @@ lm=$(sed -n 's/.* low_memory  *\(on\|off\) .*/\1/p' "$W/plan" | head -1)
 ANS=$W/a1; inst setup; check "wizard finishes" "grep -q 'Later: install_copy.sh deploy' $W/log"
 check "a bad folder and a bad number are asked again" "grep -q 'use ~/' $W/log && grep -q 'a number, e.g.' $W/log && grep -q 'no such number' $W/log"
 check "an archive that isn't unpacked gets its command" "grep -q \"mkdir '$H/tools/GO/1.27.4'\" $W/log"
-ANS=""; inst deploy --force
+ANS=""; mkdir "$H/tools/GO/1.27.4"; cp "$C/dotfiles/device.conf" "$W/keep"; inst setup --defaults
+check "an unpacked archive isn't listed"        "! grep -q 'not unpacked' $W/log && cmp -s $W/keep $C/dotfiles/device.conf"
+inst deploy --force
 check "deploy works"                            "grep -q 'deploy complete' $W/log"
 check "old ~/.zshrc is backed up, not folded"   "grep -rqx '# my own zshrc' $W/r/Backup/*/home/.zshrc && cmp -s $R/DotFiles/zshrc $W/r/DotFiles/zshrc"
 check "own list: found versions, newest default" "grep -qE '^node +22.1.0\$' $C/components/components.conf && grep -qE '^node +26.7.0 default autoload\$' $C/components/components.conf && ! grep -q 'broken' $C/components/components.conf"
