@@ -1,0 +1,24 @@
+# host-rules.txt for lab-asus — commands that ask the user first. Replaces the
+# shared list, which blocks node, npm, python and builds outside toolshelf:
+# here agents run them directly.
+# Format (guard.sh): ask:<regex> ## <reason>. Quoted text is blanked before
+# matching; `ask:raw:` matches the command with quotes left in (paths are often
+# quoted). {CMD} is the start of a command. Pushes are checked by
+# claude-push-guard.pl, which knows the branch.
+
+# --- tools go in ~/Components, after a yes -----------------------------------
+ask:raw:{CMD}(\S*/)?(mkdir|tar|cp|mv|rm|rmdir|ln|unzip|rsync|install|curl|wget|tee|chmod|cd|pushd|git\s+clone)\s[^\n;&|]*(~|HOME\}?|/home/\w+)/(Components|\.local/bin)(?=$|[\s/"';|&)]) ## installs or changes a tool in ~/Components or ~/.local/bin
+ask:raw:>\s*["']?(~|\$\{?HOME\}?|/home/\w+)/(Components|\.local/bin)/ ## writes a tool in ~/Components or ~/.local/bin
+ask:raw:(>>?\|?|{CMD}(tee|cp|mv|rm|ln|truncate|install|rsync|dd|sed\s+(-\S+\s+)*-i|perl\s+-\S*i))[^\n;&|]*(\.config|XDG_CONFIG_HOME\}?)/components(?=$|[\s/"';|&)]) ## changes this device's approved versions
+
+# --- global installs ----------------------------------------------------------
+ask:{CMD}(\S*/)?(npm|pnpm|bun)(?=[^;&|\n]*\s(-g|--global|--location=global)(\s|$))[^;&|\n]*?\s(install|i|add|update|upgrade|up|remove|rm|uninstall|un|link)(?=\s|$) ## global package install
+ask:{CMD}(\S*/)?yarn\s+global\s+(add|remove|upgrade) ## global package install
+ask:{CMD}(\S*/)?(npx\s+([^;&|\n]*\s)?(-y|--yes)|pnpm\s+(dlx|self-update|setup|env)|uvx|bunx)(?=\s|$) ## downloads and runs a tool that isn't in the project
+ask:{CMD}(\S*/)?corepack\s+(enable|prepare|install|use|up)\b ## corepack downloads package managers
+ask:{CMD}(\S*/)?(cargo\s+install|gem\s+install|pipx\s+install|uv\s+tool\s+install|go\s+install\s+\S+@) ## global tool install
+ask:\A(?![\s\S]*/activate\b)[\s\S]*?{CMD}(?!\S*venv/bin/)(\S*/)?(pip3?|python3?\s+-m\s+pip)\s+install\b ## pip install outside a project venv
+ask:{CMD}(\S*/)?(rustup|sdk|nvm|fnm|volta|pyenv|rbenv|jenv|asdf|mise|goenv)\s+(install|use|update|upgrade|self|plugin|default|global|toolchain)\b ## a version manager: tools on this device belong in ~/Components
+
+# --- docker that changes things (not installed today) ---------------------------
+ask:{CMD}(\S*/)?docker\s+((-\S+|--context\s+\S+)\s+)*(run|create|start|build|buildx\s+build|exec|cp|rm|rmi|push|pull|kill|stop|restart|load|import|(container|image|volume|network|system|builder)\s+(rm|prune|create)|compose\s+((-\S+\s+\S+|-\S+)\s+)*(up|run|exec|build|down|rm|start|restart|pull|push|create)) ## this docker command changes containers or images

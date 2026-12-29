@@ -8,6 +8,11 @@
 
 [[ -d "$SECRETS_DIR" ]] || mkdir -p "$SECRETS_DIR"
 [[ -f "$VAULT_FILE" ]] || touch "$VAULT_FILE"
+# Only the user may read them (Debian's umask 002 makes new files readable by
+# others). A zsh builtin, so nothing is forked at login.
+if zmodload -F zsh/files b:zf_chmod 2>/dev/null; then
+  zf_chmod 700 "$SECRETS_DIR"; zf_chmod 600 "$VAULT_FILE"
+fi
 
 # ---------------------------------------------------------------------
 # Internal Helpers

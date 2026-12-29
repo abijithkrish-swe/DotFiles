@@ -1,0 +1,34 @@
+# blocklist.txt for lab-asus — commands agents must never run here. Replaces the
+# shared list: no toolshelf on this device, and agents may install tools (what
+# needs a yes first is in host-rules.txt). Same format, read by guard.sh:
+#   <regex> ## [always] <reason shown to the agent>
+# This is a speed bump with clear messages, not a wall: a script an agent runs
+# can read whatever the user can. Docs/Linux.md, "Agents on lab-asus".
+#!hint Ask the user to run it themselves if it is really needed.
+
+# --- root and system packages -------------------------------------------------
+(^|[\s;&|(`])sudo\b ## [always] sudo is never allowed for agents: tell the user the command
+(^|[;&|(`\n]\s*)(su|pkexec|doas|run0)(?=\s|$) ## [always] becoming root is never allowed for agents
+(^|[\s;&|(`])(apt|apt-get|aptitude|dpkg|snap|flatpak)\s+([^;&|\n]*\s)?(install|reinstall|remove|purge|autoremove|upgrade|full-upgrade|dist-upgrade|-i|-r|-P|--install|--remove|--purge)(?=\s|$) ## system packages are the user's to install: tell them the command
+
+# --- fetch and execute --------------------------------------------------------
+(curl|wget)\b[^|]*\|\s*(sudo\s+)?(sh|bash|zsh|python3?|perl|ruby|node)\b ## piping a download into a shell runs unreviewed code
+(^|[\s;&|(`])(sh|bash|zsh|source|\.)\s+<\(\s*(curl|wget)\b ## running a downloaded script runs unreviewed code
+
+# --- keys agents must never see (any command naming them) -----------------------
+(^|[\s=/"'(<:])\.ssh(?=$|[\s/"';|&)]) ## [always] ~/.ssh holds keys: agents never touch it
+(^|[\s=/"'(<:])\.gnupg(?=$|[\s/"';|&)]) ## [always] ~/.gnupg holds keys: agents never touch it
+(\.config|XDG_CONFIG_HOME\}?)/(secrets|gh)(?=$|[\s/"';|&)]) ## [always] ~/.config/secrets and ~/.config/gh hold tokens: agents never touch them
+\.git-credentials\b|\.netrc\b|\.credentials\.json\b ## [always] that file holds logins: agents never touch it
+(^|[\s;&|(`])git(\s+([^;&|\n]*\s)?credential(-store|-cache)?|-credential\S*)\s+([^;&|\n]*\s)?(fill|get|approve|reject|store|erase)\b ## [always] git credential prints or changes the user's tokens
+GIT_TRACE_REDACT=(0|false)\b ## [always] this would print the user's tokens
+(^|[\s;&|(`])(cat|less|more|head|tail|bat|batcat|nl|tac|sed|awk|cut|sort|strings|base64|xxd|od|source|\.|curl|scp|rsync)\s+([^;&|\n]*[\s/@])?\.env(\.(local|production|prod|development|dev|staging|test))?(?=$|[\s"';|&)]) ## .env files hold secrets: ask the user for what you need (.env.example is fine)
+(^|[\s;&|(`])(cp|mv|ln)\s+([^;&|\n]*[\s/])?\.env(\.(local|production|prod|development|dev|staging|test))?\s+[^\s;&|] ## .env files hold secrets: don't copy them (.env.example is fine)
+
+# --- config commands and the rules themselves -----------------------------------
+install_copy\.sh\s+(deploy|sync|agents|identity|backup\s+restore)\b ## [always] install_copy.sh deploy/sync/agents/identity/restore change the home and agent configs — the user runs them
+(^|[\s;&|(`])(\S*/)?claude\s+(mcp\s+(add|add-json|add-from-claude-desktop|remove)|config\s+(set|add|remove))\b ## [always] these change Claude Code's config — the user runs them
+(^|[\s;&|(`])(\S*/)?codex\s+mcp\s+(add|remove)\b ## [always] codex mcp add/remove changes Codex's config — the user runs it
+(>>?\|?|(^|[\s;&|(`])(tee|cp|mv|rm|ln|chmod|chown|truncate|install|rsync|dd)\b|(^|[\s;&|(`])sed\s+(-\S+\s+)*-i|(^|[\s;&|(`])perl\s+-\S*i)[^\n;&|]*(\.config/|XDG_CONFIG_HOME\}?/)agents(/|\b) ## [always] the agent rules are the user's to change (in the dotfiles repo)
+(>>?\|?|(^|[\s;&|(`])(tee|cp|mv|rm|ln|chmod|chown|truncate|install|rsync|dd)\b|(^|[\s;&|(`])sed\s+(-\S+\s+)*-i|(^|[\s;&|(`])perl\s+-\S*i)[^\n;&|]*(\.claude|claude-personal)/settings(\.local)?\.json ## [always] Claude Code settings are the user's to change
+(>>?\|?|(^|[\s;&|(`])(tee|cp|mv|rm|ln|chmod|chown|truncate|install|rsync|dd)\b|(^|[\s;&|(`])sed\s+(-\S+\s+)*-i|(^|[\s;&|(`])perl\s+-\S*i)[^\n;&|]*\.codex/(AGENTS\.md|config\.toml|rules/) ## [always] Codex's rules and MCP config are the user's to change

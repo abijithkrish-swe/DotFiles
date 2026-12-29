@@ -73,7 +73,7 @@ sub allow_now {
 # settings "ask" rule, because Claude Code lets an ask rule win over a hook's
 # allow (2.1.341: guide mode still prompted). Bouncer mode: ask the user, even
 # in auto mode. Guide mode: run without asking. toolshelf still checks and logs.
-if ($tool ne 'Bash') {
+if ($tool ne 'Bash' && $tool ne 'Monitor') {   # Monitor runs shell commands too
   allow_now("$tool runs without asking; toolshelf checks and logs it") if $guide;
   if ($tool eq 'mcp__toolshelf__run') {
     print JSON::PP->new->utf8->encode({ hookSpecificOutput => {
@@ -110,6 +110,8 @@ sub record_block {
     close $log;
   };
 }
+my $hint = 'If it is really needed, ask the user to run it themselves. For a missing '
+  . 'tool version, use the toolshelf request_component tool.';   # a device's list can replace it: "#!hint <text>"
 my @overridden;   # guide mode: [reason, match] of rules that would have applied
 
 # Drop heredoc bodies that are data, keep ones that are executed.
@@ -142,8 +144,7 @@ sub block {
   print STDERR "Blocked by toolshelf guard: $reason.\n"
     . "Matched: $match\n"
     . ($guide && $always ? "(Guide mode is on, but it never relaxes this rule.)\n" : "")
-    . "If it is really needed, ask the user to run it themselves. For a missing "
-    . "tool version, use the toolshelf request_component tool.\n";
+    . "$hint\n";
   exit 2;
 }
 
@@ -156,6 +157,7 @@ sub apply {
 
 while (my $line = <$fh>) {
   chomp $line;
+  if ($line =~ /^#!hint\s+(.+)/) { $hint = $1; next }
   next if $line =~ /^\s*(#|$)/;
   my ($re, $reason) = split / ## /, $line, 2;
   $re =~ s/\s+$//;
@@ -207,9 +209,10 @@ while (my $line = <$hf>) {
   $re =~ s/\s+$//;
   $reason //= 'blocked by policy';
   my $is_ask = $re =~ s/^ask://;
+  my $raw = $re =~ s/^raw://;          # match with quoted text left in
   $re =~ s/\{CMD\}/$cmd_start/g;
   my $rx = eval { qr/$re/m } or next;
-  next unless $host_code =~ $rx;
+  next unless ($raw ? $code : $host_code) =~ $rx;
   (my $m = $&) =~ s/^[\s;&|(`]+//;
   if ($guide) { push @overridden, [$reason, $m]; next }   # block or ask: noted
   if ($is_ask) { push @ask, "$reason (matched: $m)"; next }

@@ -26,6 +26,10 @@ else
   if [[ -z $DOTFILES_PROFILE && ${HOST%%.*} == lab-asus && $USERNAME == ak ]]; then
     export DOTFILES_PROFILE=lab-asus
   fi
+  # No toolshelf and no Docker there: skip guide mode and dockrun too.
+  if [[ $DOTFILES_PROFILE == lab-asus ]]; then
+    DOTFILES_SKIP+=(69-toolshelf-mode.zsh 70-components-dockrun.zsh)
+  fi
 fi
 
 # DOT_BAT / DOT_FD are set by 42-bat.zsh and 43-fd.zsh: PATH (Homebrew) is

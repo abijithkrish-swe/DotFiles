@@ -15,7 +15,7 @@ my $max = 1600;
 check(length($raw) <= $max, sprintf "size %d bytes (max %d: sent in every session)", length($raw), $max);
 
 # Rules that must not get lost in an edit
-for my $must (
+my @must = (
   ['list_components',                              'rule: approved versions via toolshelf'],
   ['use_\*` shell functions',                      'rule: not the use_* functions'],
   ['Do not install, upgrade or remove tools',      'rule: never install'],
@@ -27,7 +27,17 @@ for my $must (
   ['Do not change toolchain versions',             'rule: no toolchain changes'],
   ['add or upgrade a project dependency, ask',     'rule: ask before dependencies'],
   ['Do not read or show secrets',                  'rule: no secrets'],
-) {
+);
+# lab-asus has its own rules (no toolshelf, agents may install after a yes)
+@must = (
+  ['There is no toolshelf',                        'rule: tools run directly'],
+  ['The user approves these commands',             'rule: installs need a yes'],
+  ['Do not use sudo, apt',                         'rule: no system packages'],
+  ['Push only to feature branches',                'rule: feature branches only'],
+  ['only after the user approves',                 'rule: merges need a yes'],
+  ['Do not read, copy or show secrets',            'rule: no secrets'],
+) if $file =~ m{hosts/lab-asus/};
+for my $must (@must) {
   my ($re, $what) = @$must;
   check(scalar($raw =~ /$re/), $what);   # scalar: a failed match in list context is ()
 }

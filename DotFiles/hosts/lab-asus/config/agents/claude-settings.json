@@ -1,0 +1,60 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(git merge-base *)",
+      "Bash(claude mcp get *)",
+      "Bash(sha256sum *)",
+      "Bash(shasum *)"
+    ],
+    "ask": [
+      "Edit(~/Components/**)",
+      "Edit(~/.local/bin/**)",
+      "Edit(~/.config/components/**)"
+    ],
+    "deny": [
+      "Bash(sudo:*)",
+      "Edit(~/.config/agents/**)",
+      "Edit(~/.claude/settings.json)",
+      "Edit(~/.claude/settings.local.json)",
+      "Edit(~/.config/claude-personal/settings.json)",
+      "Edit(~/.config/claude-personal/settings.local.json)",
+      "Edit(~/.codex/AGENTS.md)",
+      "Edit(~/.codex/config.toml)",
+      "Edit(~/.codex/rules/**)",
+      "Read(~/.codex/auth.json)",
+      "Read(~/.ssh/**)",
+      "Edit(~/.ssh/**)",
+      "Read(~/.gnupg/**)",
+      "Edit(~/.gnupg/**)",
+      "Read(~/.config/secrets/**)",
+      "Edit(~/.config/secrets/**)",
+      "Read(~/.config/gh/**)",
+      "Edit(~/.config/gh/**)",
+      "Read(~/.git-credentials)",
+      "Read(~/.netrc)",
+      "Read(~/.claude/.credentials.json)",
+      "Read(~/.config/claude-personal/.credentials.json)",
+      "Read(//**/.env)",
+      "Read(//**/.env.local)",
+      "Read(//**/.env.production)",
+      "Read(//**/.env.development)",
+      "Read(//**/.env.staging)"
+    ]
+  },
+  "statusLine": {
+    "type": "command",
+    "command": "$HOME/.config/agents/claude-statusline.sh",
+    "refreshInterval": 5
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Monitor",
+        "hooks": [
+          { "type": "command", "command": "$HOME/.config/agents/guard.sh", "timeout": 5 },
+          { "type": "command", "command": "$HOME/.config/agents/claude-push-guard.pl", "timeout": 5 }
+        ]
+      }
+    ]
+  }
+}

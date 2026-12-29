@@ -54,6 +54,9 @@ esac
 # ~/.config/<name> folders that only make sense on macOS: docker (keychain
 # credential store, Colima context) and colima.
 MACOS_ONLY_CONFIG="docker colima"
+# DotFiles/hosts/<device>/ when that device's profile is active (platform_guard
+# sets it, on Linux only); empty = shared files only. DotFiles/hosts/README.md.
+HOST_DIR=""
 
 platform_guard() {
   case "$DOT_OS" in
@@ -74,11 +77,17 @@ platform_guard() {
     fi
   fi
   host="$(hostname 2>/dev/null || uname -n)"; host="${host%%.*}"
-  if [ "$host" = lab-asus ] && [ "$(id -un)" = ak ]; then
+  profile="${DOTFILES_PROFILE:-}"
+  if [ -z "$profile" ] && [ "$host" = lab-asus ] && [ "$(id -un)" = ak ]; then profile=lab-asus; fi
+  if [ -n "$profile" ] && [ -d "$REPO_DIR/DotFiles/hosts/$profile" ]; then
+    HOST_DIR="$REPO_DIR/DotFiles/hosts/$profile"
+  fi
+  if [ "$profile" = lab-asus ]; then
     say "🐧 $os_name on lab-asus (user ak): Linux settings + the lab-asus profile (4 GB)."
   else
-    say "🐧 $os_name on $host (user $(id -un)): Linux settings, no host profile."
+    say "🐧 $os_name on $host (user $(id -un)): Linux settings, ${profile:-no host} profile."
   fi
+  if [ -n "$HOST_DIR" ]; then say "   Files for this device: DotFiles/hosts/$profile/ (used instead of the shared ones)."; fi
   return 0
 }
 
@@ -89,6 +98,12 @@ is_macos_only_config() {
     if [ "$_mo" = "$1" ]; then return 0; fi
   done
   return 1
+}
+
+# is_host_skipped_config <name> — true when this device's skip-config lists it
+is_host_skipped_config() {
+  [ -n "$HOST_DIR" ] && [ -f "$HOST_DIR/skip-config" ] || return 1
+  grep -v '^[[:space:]]*#' "$HOST_DIR/skip-config" | grep -qxF -- "$1"
 }
 
 # linux_deps_report — read-only: which tools the shell modules use are on
@@ -389,6 +404,16 @@ deploy_pairs() {
       name="$(basename "$item")"
       [ "$name" = "secrets" ] && continue
       if is_macos_only_config "$name"; then continue; fi
+      if is_host_skipped_config "$name"; then continue; fi
+      if [ -n "$HOST_DIR" ] && [ -d "$HOST_DIR/config/$name" ]; then
+        # per file: this device's copy when it has one, else the shared one
+        { ( cd "$item" && find . -type f ); ( cd "$HOST_DIR/config/$name" && find . -type f ); } \
+          | sed 's|^\./||' | sort -u | while IFS= read -r f; do
+          if [ -f "$HOST_DIR/config/$name/$f" ]; then hsrc="$HOST_DIR/config/$name/$f"; else hsrc="$item/$f"; fi
+          printf "%s${TAB}%s${TAB}file\n" "$hsrc" "$HOME/.config/$name/$f"
+        done
+        continue
+      fi
       printf "%s${TAB}%s${TAB}merge\n" "$item" "$HOME/.config/$name"
     done
   fi
@@ -1087,7 +1112,11 @@ cmd_agents() {
   else
     [ -x /usr/bin/python3 ] || die "agents needs /usr/bin/python3 (sudo apt install python3)"
   fi
-  [ -f "$AGENTS_SRC/claude-settings.json" ] || die "missing $AGENTS_SRC/claude-settings.json"
+  settings_src="$AGENTS_SRC/claude-settings.json"
+  if [ -n "$HOST_DIR" ] && [ -f "$HOST_DIR/config/agents/claude-settings.json" ]; then
+    settings_src="$HOST_DIR/config/agents/claude-settings.json"
+  fi
+  [ -f "$settings_src" ] || die "missing $settings_src"
   if [ ! -x "$AGENTS_HOME/guard.sh" ] || [ ! -f "$AGENTS_HOME/blocklist.txt" ] || [ ! -f "$AGENTS_HOME/host-rules.txt" ]; then
     say "⚠️  $AGENTS_HOME/guard.sh, blocklist.txt or host-rules.txt not deployed yet; run: install_copy.sh deploy"
     say "   (the hook fails closed and would block every Bash command until then)"
@@ -1112,7 +1141,7 @@ cmd_agents() {
       */claude-personal) label=myclaude ;;
       *) label=$(basename "$d") ;;
     esac
-    merge_claude_settings "$d/settings.json" "$AGENTS_SRC/claude-settings.json" "$label"
+    merge_claude_settings "$d/settings.json" "$settings_src" "$label"
 
     import_line='@~/.config/agents/AGENTS.md'
     if [ -f "$d/CLAUDE.md" ] && grep -qxF "$import_line" "$d/CLAUDE.md"; then

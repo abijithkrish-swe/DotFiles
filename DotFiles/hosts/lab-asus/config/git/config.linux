@@ -1,0 +1,10 @@
+# git settings for lab-asus (Debian 13), instead of the shared config.linux.
+#   editor, proxy: none, as in the shared file
+#   credentials: agents pull and push while nobody is there, so tokens are kept
+#           in a file, not in memory. One fine-grained token per repo: the
+#           shared config sets useHttpPath for github.com, so git stores them
+#           by repo path. ~/.config/secrets is never deployed, synced or backed
+#           up by install_copy.sh, and the agents' guard blocks it.
+#           git asks once per repo (user name, then the token as password).
+[credential]
+	helper = store --file ~/.config/secrets/git-credentials
