@@ -3,6 +3,10 @@ add_newline = false
 
 format = "$directory$git_branch$git_status$hg_branch$cmd_duration$character"
 
+# ms a command such as git may take (default 500): the first visit to a repo,
+# before its files are in memory, can take longer on a small machine.
+command_timeout = 2000
+
 [cmd_duration]
 disabled = false
 min_time = 1000  # show if >1s (instead of default 2s)
