@@ -21,6 +21,7 @@
 (^|[\s=/"'(<:])\.gnupg(?=$|[\s/"';|&)]) ## [always] ~/.gnupg holds keys: agents never touch it
 (\.config|XDG_CONFIG_HOME\}?)/(secrets|gh)(?=$|[\s/"';|&)]) ## [always] ~/.config/secrets and ~/.config/gh hold tokens: agents never touch them
 \.git-credentials\b|\.netrc\b|\.credentials\.json\b ## [always] that file holds logins: agents never touch it
+\.grok/auth\.json\b|\.gemini/(\S*/)?[^\s/]*(token|cred)[^\s/]*\.json\b ## [always] that file holds logins: agents never touch it
 (^|[\s;&|(`])git(\s+([^;&|\n]*\s)?credential(-store|-cache)?|-credential\S*)\s+([^;&|\n]*\s)?(fill|get|approve|reject|store|erase)\b ## [always] git credential prints or changes the user's tokens
 GIT_TRACE_REDACT=(0|false)\b ## [always] this would print the user's tokens
 (^|[\s;&|(`])(cat|less|more|head|tail|bat|batcat|nl|tac|sed|awk|cut|sort|strings|base64|xxd|od|source|\.|curl|scp|rsync)\s+([^;&|\n]*[\s/@])?\.env(\.(local|production|prod|development|dev|staging|test))?(?=$|[\s"';|&)]) ## .env files hold secrets: ask the user for what you need (.env.example is fine)
@@ -35,3 +36,5 @@ install_copy\.sh\s+(setup|deploy|sync|agents|identity|backup\s+restore)\b ## [al
 (>>?\|?|(^|[\s;&|(`])(tee|cp|mv|rm|ln|chmod|chown|truncate|install|rsync|dd)\b|(^|[\s;&|(`])sed\s+(-\S+\s+)*-i|(^|[\s;&|(`])perl\s+-\S*i)[^\n;&|]*(\.config/|XDG_CONFIG_HOME\}?/)(agents|dotfiles)(/|\b) ## [always] the agent rules are the user's to change (in the dotfiles repo)
 (>>?\|?|(^|[\s;&|(`])(tee|cp|mv|rm|ln|chmod|chown|truncate|install|rsync|dd)\b|(^|[\s;&|(`])sed\s+(-\S+\s+)*-i|(^|[\s;&|(`])perl\s+-\S*i)[^\n;&|]*(\.claude|claude-personal)/settings(\.local)?\.json ## [always] Claude Code settings are the user's to change
 (>>?\|?|(^|[\s;&|(`])(tee|cp|mv|rm|ln|chmod|chown|truncate|install|rsync|dd)\b|(^|[\s;&|(`])sed\s+(-\S+\s+)*-i|(^|[\s;&|(`])perl\s+-\S*i)[^\n;&|]*\.codex/(AGENTS\.md|config\.toml|rules/) ## [always] Codex's rules and MCP config are the user's to change
+(>>?\|?|(^|[\s;&|(`])(tee|cp|mv|rm|ln|chmod|chown|truncate|install|rsync|dd)\b|(^|[\s;&|(`])sed\s+(-\S+\s+)*-i|(^|[\s;&|(`])perl\s+-\S*i)[^\n;&|]*(\.grok/(config\.toml|hooks\b|rules\b)|\.gemini/(config/(hooks\.json|rules\b)|antigravity-cli/settings\.json)) ## [always] the guard and settings of Grok and Antigravity are the user's to change
+(^|[\s;&|(`])(\S*/)?(grok|agy)\s+(mcp\s+(add|remove|enable|disable)|plugins?\s+(install|uninstall|enable|disable))\b ## [always] these change that CLI's config: the user runs them

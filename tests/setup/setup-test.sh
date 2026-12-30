@@ -39,6 +39,7 @@ fi
 if [ "$part" = own ]; then
 echo "--- the wizard, own choices:"
 home own; mkdir -p "$H/.claude" "$H/tools/GO"; echo '{"permissions":{"allow":["Bash(mine *)"]}}' > "$H/.claude/settings.json"
+mkdir -p "$H/.grok" "$H/.gemini/config" "$H/proj/src"; echo '{"mine":{"Stop":[]}}' > "$H/.gemini/config/hooks.json"
 echo '# my own zshrc' > "$H/.zshrc"
 fake "$H/tools/Node/22.1.0" node v22.1.0; fake "$H/tools/Node/26.7.0" node v26.7.0; mkdir "$H/tools/Node/broken"; : > "$H/tools/GO/go1.27.4.linux-amd64.tar.gz"
 inst setup --defaults; cp "$W/log" "$W/plan"; check "--defaults saves without deploying" "[ -f $C/dotfiles/device.conf ] && [ ! -e $H/.zsh.d ]"
@@ -93,12 +94,18 @@ F=$W/feat M=$W/main; O=$W/origin.git
   run git clone -q "$O" "$F"; (cd "$F" && run git switch -qc feat/x); } >/dev/null 2>&1
 sed "s|@F@|$F|g; s|@M@|$M|g" "$R/tests/agents/push-cases.txt" > "$W/push-cases"
 cases "$C/agents/claude-push-guard.pl" "$W/push-cases"
+check "Grok gets the guard and the rules"        "grep -q 'agent-guard.pl grok' $H/.grok/hooks/dotfiles-guard.json && cmp -s $C/agents/AGENTS.md $H/.grok/rules/dotfiles.md"
+check "Antigravity too, next to your own hooks"  "grep -q 'agent-guard.pl antigravity' $H/.gemini/config/hooks.json && grep -q mine $H/.gemini/config/hooks.json && grep -q always_on $H/.gemini/config/rules/dotfiles.md"
+echo "--- guard for Grok and Antigravity:"
+mkdir -p "$H/.ssh"; ln -s "$H/.ssh" "$H/proj/keys-link"   # a link into the (fake) key folder
+run perl "$R/tests/agents/agent-guard-test.pl" "$R/tests/agents/agent-guard-cases.txt" "$H/proj" > "$W/ag.log" 2>&1 || bad=$((bad+1)); grep -E '^XX|passed,' "$W/ag.log"
 
 echo "--- changing your mind:"
 answer() { sed "s|^$1=.*|$1=$2|" "$C/dotfiles/device.conf" > "$W/conf" && cp "$W/conf" "$C/dotfiles/device.conf"; }
 answer agent_push free; inst deploy --force
 check "agent_push=free drops the push guard only" "! grep -q push-guard $H/.claude/settings.json && grep -q agents/guard.sh $H/.claude/settings.json"
 answer agents toolshelf; inst deploy --force
+check "Grok and Antigravity: out again, yours stays" "[ ! -e $H/.grok/hooks/dotfiles-guard.json ] && [ ! -e $H/.grok/rules/dotfiles.md ] && [ ! -e $H/.gemini/config/rules/dotfiles.md ] && ! grep -q dotfiles-guard $H/.gemini/config/hooks.json && grep -q mine $H/.gemini/config/hooks.json"
 check "toolshelf rules replace the direct ones" "grep -q mcp__toolshelf__run $H/.claude/settings.json && ! grep -qF '.ssh/' $H/.claude/settings.json && grep -q list_components $C/agents/AGENTS.md"
 answer agents none; inst deploy --force
 check "none takes the rules out, own entry stays" "[ \"\$(tr -d ' \n' < $H/.claude/settings.json)\" = '{\"permissions\":{\"allow\":[\"Bash(mine*)\"]}}' ] && ! grep -q AGENTS.md $H/.claude/CLAUDE.md"

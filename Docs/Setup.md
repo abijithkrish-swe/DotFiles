@@ -67,7 +67,7 @@ to one repo, with an expiry date, and never put one in a remote URL.
 |---|---|
 | `direct` | agents run your tools themselves, under the rules below (`DotFiles/setup/agents-direct/`) |
 | `toolshelf` | agents get tools only through the toolshelf MCP server, a separate install (`Docs/AgentComponents.md`) |
-| `none` | nothing is added to Claude Code or Codex; what an earlier choice added is taken out |
+| `none` | nothing is added to any agent; what an earlier choice added is taken out |
 
 With `direct`:
 
@@ -82,8 +82,23 @@ With `direct`:
 
 `guard.sh` reads `blocklist.txt` (blocks) and `host-rules.txt` (asks);
 `claude-push-guard.pl` checks pushes, because only code can know that a plain
-`git push` on `main` pushes `main`. These hooks are for Claude Code; Codex gets
+`git push` on `main` pushes `main`. Claude Code runs them as hooks; Codex gets
 `AGENTS.md` only.
+
+**Grok and Antigravity** get the same guard and rules when they're installed
+(run `install_copy.sh agents` after installing one). `agent-guard.pl` runs
+before every tool call, passes commands to the guards above, and checks file
+tools against the `Read(…)` and `Edit(…)` rules in `claude-settings.json`. If it
+can't run, the tool call is refused.
+
+| | Grok | Antigravity |
+|---|---|---|
+| Hook | `~/.grok/hooks/dotfiles-guard.json` | `dotfiles-guard` in `~/.gemini/config/hooks.json` |
+| Rules | `~/.grok/rules/dotfiles.md` | `~/.gemini/config/rules/dotfiles.md` |
+| What "asks you" does | asks; a headless run stops | refuses, and tells you to run it: with its approvals off, Antigravity skips the question |
+
+After updating either CLI, run `sh tests/agents/live-guard-test.sh`: it checks
+the guard inside the real CLIs with a fake model, without your accounts.
 
 **What the rules can't stop:** a script an agent runs (a test, an npm
 postinstall) can read any file you can. Give SSH keys a passphrase, limit each

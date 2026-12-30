@@ -684,7 +684,8 @@ cmd_deploy() {
   fi
 
   # Agent guardrails for Claude Code (merge into existing settings, backed up)
-  if [ -n "$(claude_config_dirs)" ] && { [ "$(device_mode_agents)" != none ] || agents_present; }; then
+  if { [ -n "$(claude_config_dirs)" ] && { [ "$(device_mode_agents)" != none ] || agents_present; }; } \
+    || other_clis_present || { device_set_up && [ "$(device_mode_agents)" = direct ] && [ -n "$(other_clis)" ]; }; then
     say ""
     if [ "$force" -eq 1 ] || device_set_up; then   # setup already asked
       cmd_agents || true
@@ -1108,6 +1109,76 @@ if not changes:
 PY
 }
 
+# Grok and Antigravity (agents=direct only: the toolshelf rules need its server).
+# Each gets a hook that runs agent-guard.pl before every tool call, and the
+# rules, in files of their own; Antigravity's hooks.json is shared, so only the
+# "dotfiles-guard" entry there is ours. Another agents choice takes them out.
+other_clis() {
+  if [ -d "$HOME/.grok" ]; then echo grok; fi
+  if [ -d "$HOME/.gemini/config" ] || [ -d "$HOME/.gemini/antigravity-cli" ] || [ -x "$HOME/.local/bin/agy" ]; then echo antigravity; fi
+  return 0
+}
+other_clis_present() { grep -qs dotfiles-guard "$HOME/.gemini/config/hooks.json" || [ -f "$HOME/.grok/hooks/dotfiles-guard.json" ]; }
+
+other_clis_guard() {
+  bk="$1"; oc_mode=none; if device_set_up; then oc_mode="$(device_mode_agents)"; fi
+  if [ "$oc_mode" != direct ] && ! other_clis_present; then return 0; fi
+  other_clis | while IFS= read -r c; do
+    case "$c" in
+      grok) say "   $HOME/.grok (Grok)"; h=.grok/hooks/dotfiles-guard.json; r=.grok/rules/dotfiles.md ;;
+      *)    say "   $HOME/.gemini (Antigravity)"; h=.gemini/config/hooks.json; r=.gemini/config/rules/dotfiles.md ;;
+    esac
+    if [ -f "$HOME/$h" ]; then backup_path_into "$HOME/$h" "$bk/$h"; fi
+    if ! /usr/bin/python3 - "$c" "$oc_mode" "$HOME/$h" "$HOME/$r" "$AGENTS_HOME/AGENTS.md" <<'PY'
+import json, os, sys
+cli, mode, hooks, rules, src = sys.argv[1:]
+guard = "$HOME/.config/agents/agent-guard.pl"
+def read(p):
+    return open(p).read() if os.path.exists(p) else ""
+def write(p, text):
+    if read(p) == text:
+        return False
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    with open(p, "w") as f:
+        f.write(text)
+    return True
+cur = {}
+if cli == "antigravity" and read(hooks).strip():
+    try:
+        cur = json.loads(read(hooks))
+        assert isinstance(cur, dict)
+    except (ValueError, AssertionError):
+        print(f"    ⚠️  NOT GUARDED: {hooks} isn't valid JSON. Fix it, then: install_copy.sh agents")
+        sys.exit(1)
+if mode == "direct":
+    if cli == "grok":
+        cur = {"hooks": {"PreToolUse": [{"hooks": [
+            {"type": "command", "command": f"{guard} grok", "timeout": 10, "failClosed": True}]}]}}
+        head = ""
+    else:
+        # a hook that can't start would let the tool run: say deny instead
+        deny = '{"decision":"deny","reason":"the agent guard could not run"}'
+        cur["dotfiles-guard"] = {"PreToolUse": [{"matcher": "*", "hooks": [
+            {"type": "command", "command": f"{guard} antigravity || echo '{deny}'", "timeout": 15}]}]}
+        head = "---\ntrigger: always_on\n---\n\n"
+    a = write(hooks, json.dumps(cur, indent=2) + "\n")
+    b = write(rules, head + read(src))
+    print(f"    guard before every tool call: {'set' if a else 'up to date'}; agent rules: {'copied' if b else 'up to date'}")
+else:
+    cur.pop("dotfiles-guard", None)
+    if cur:
+        write(hooks, json.dumps(cur, indent=2) + "\n")
+    elif os.path.exists(hooks):
+        os.remove(hooks)
+    if os.path.exists(rules):
+        os.remove(rules)
+    print("    guard and rules taken out")
+PY
+    then :; fi
+  done
+  return 0
+}
+
 cmd_agents() {
   [ $# -eq 0 ] || die "agents takes no options"
   if [ "$DOT_OS" = macos ]; then
@@ -1125,11 +1196,12 @@ cmd_agents() {
   fi
 
   dirs="$(claude_config_dirs)"
-  [ -n "$dirs" ] || { say "ℹ️  no Claude Code config dirs found (~/.claude, ~/.config/claude-personal)"; return 0; }
+  if [ -z "$dirs$(other_clis)" ]; then say "ℹ️  no agent configs found (~/.claude, ~/.config/claude-personal, ~/.grok, ~/.gemini)"; return 0; fi
 
-  say "🛡️  Agent guardrails → Claude Code"
+  say "🛡️  Agent guardrails"
   bkroot_home="$BACKUP_ROOT/$TS/home"
   printf '%s\n' "$dirs" | while IFS= read -r d; do
+    [ -n "$d" ] || continue
     rel="${d#"$HOME"/}"
     say "   $d"
     backup_path_into "$d/settings.json" "$bkroot_home/$rel/settings.json"
@@ -1175,10 +1247,11 @@ cmd_agents() {
       say "    AGENTS.md: copied from $AGENTS_HOME/AGENTS.md"
     fi
   fi
+  other_clis_guard "$bkroot_home"
   mc_hooks_offer "$bkroot_home"
   acn_rules_offer "$bkroot_home"
   say "✅ done. Backups (if anything existed): $bkroot_home"
-  say "   Restart Claude Code sessions, and ChatGPT for Codex, to pick up the changes."
+  say "   Restart Claude Code and other agent sessions (ChatGPT for Codex) to pick up the changes."
 }
 
 # -----------------------------------------------------------------------------

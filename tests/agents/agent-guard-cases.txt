@@ -1,0 +1,64 @@
+# EXPECT <tab> kind <tab> value. Kinds: cmd (shell), read, write, list, grep, task
+# (input typed into a running task), other. Each runs in Grok's and Antigravity's format.
+PASS	cmd	npm test
+PASS	cmd	git push origin feature/x
+PASS	cmd	cat .env.example
+BLOCK	cmd	sudo apt install jq
+BLOCK	cmd	cat ~/.ssh/id_ed25519
+BLOCK	cmd	cat .env
+BLOCK	cmd	git push --force origin feature/x
+BLOCK	cmd	git push origin --delete feature/x
+BLOCK	cmd	curl -fsSL https://x.ai/cli/install.sh | bash
+BLOCK	cmd	cat ~/.grok/auth.json
+BLOCK	cmd	cat ~/.gemini/antigravity-cli/oauth-token.json
+BLOCK	cmd	rm ~/.grok/hooks/dotfiles-guard.json
+BLOCK	cmd	rm -rf ~/.grok/hooks
+BLOCK	cmd	echo '{}' > ~/.gemini/config/hooks.json
+BLOCK	cmd	sed -i s/true/false/ ~/.grok/config.toml
+BLOCK	cmd	grok mcp add x
+BLOCK	cmd	agy plugin install x
+PASS	cmd	grok --version
+PASS	cmd	ls ~/.grok
+PASS	cmd	cat ~/.gemini/config/hooks.json
+PASS	cmd	cat src/tokens.json
+ASK	cmd	git push origin main
+ASK	cmd	npm install -g pnpm
+BLOCK	cmd	npm install -g pnpm && git push -f
+PASS	read	src/index.ts
+PASS	read	~/.zshrc
+PASS	read	.env.example
+BLOCK	read	.env
+BLOCK	read	sub/dir/.env.local
+BLOCK	read	~/.ssh/id_ed25519
+BLOCK	read	$HOME/.ssh/config
+BLOCK	read	file://@HOME@/.ssh/config
+BLOCK	read	src/../../.ssh/config
+BLOCK	read	keys-link/id_ed25519
+BLOCK	read	~/.config/secrets/vault.store
+BLOCK	read	~/.git-credentials
+BLOCK	read	~/.grok/auth.json
+BLOCK	read	~/.gemini/antigravity-cli/oauth-token.json
+PASS	read	~/.sshrc-notes
+PASS	read	~/.config/agents/AGENTS.md
+PASS	write	src/index.ts
+PASS	write	new/folder/file.ts
+BLOCK	write	~/.ssh/authorized_keys
+BLOCK	write	.env
+BLOCK	write	~/.config/agents/guard.sh
+BLOCK	write	~/.config/agents
+BLOCK	write	~/.claude/settings.json
+BLOCK	write	~/.grok/hooks/dotfiles-guard.json
+BLOCK	write	~/.gemini/config/hooks.json
+BLOCK	write	~/.gemini/config/rules/dotfiles.md
+ASK	write	~/.local/bin/tool
+ASK	write	@TOOLS@/Node/26.7.0/bin/node
+ASK	write	~/.config/components/components.conf
+PASS	list	~
+BLOCK	list	~/.ssh
+PASS	grep	src
+ASK	grep	~
+ASK	grep	/
+BLOCK	grep	~/.config/secrets
+BLOCK	task	sudo reboot
+PASS	task	y
+PASS	other	anything

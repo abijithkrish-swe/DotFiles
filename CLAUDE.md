@@ -213,6 +213,7 @@ The repo sets no proxy. A machine's own proxy helper appends `http_proxy`/`https
 
 - **No `device.conf`:** a Mac deploys everything, as before setup existed; Linux verbs stop and ask for `setup`.
 - **`agents=direct`** (no toolshelf) deploys `DotFiles/setup/agents-direct/` over `config/agents/`. On such a device its `~/.config/agents/AGENTS.md` replaces the toolshelf rules in this file: agents run tools directly, installs ask, `sudo`/`apt`/`curl | sh`/keys are blocked, and `claude-push-guard.pl` asks before pushes to `main`/`master` and blocks force pushes.
+- **Grok and Antigravity** (`agents=direct` only): `install_copy.sh agents` gives each a hook that runs `agent-guard.pl`, which uses the same guards and rules as Claude Code. Tests: `tests/agents/agent-guard-cases.txt` (in the setup test) and `sh tests/agents/live-guard-test.sh` (the real CLIs with a fake model; run it after updating one). On a toolshelf device they get no guard: Grok runs Claude Code's `guard.sh` hook, but that ignores Grok's tool name.
 - Tests: `sh tests/setup/setup-test.sh` (no Docker), `sh tests/linux/debian-test.sh` (Docker), and on the Mac `zsh -f tests/linux/macos-parity.zsh` and `tests/installer/deploy-test.zsh`: a Mac without setup must stay identical.
 
 Details: `Docs/Setup.md`, `Docs/Linux.md`.
