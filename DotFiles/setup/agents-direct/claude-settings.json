@@ -21,6 +21,7 @@
       "Edit(~/.config/claude-personal/settings.local.json)",
       "Edit(~/.codex/AGENTS.md)",
       "Edit(~/.codex/config.toml)",
+      "Edit(~/.codex/hooks.json)",
       "Edit(~/.codex/rules/**)",
       "Read(~/.codex/auth.json)",
       "Edit(~/.grok/config.toml)",

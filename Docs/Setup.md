@@ -82,22 +82,28 @@ With `direct`:
 
 `guard.sh` reads `blocklist.txt` (blocks) and `host-rules.txt` (asks);
 `claude-push-guard.pl` checks pushes, because only code can know that a plain
-`git push` on `main` pushes `main`. Claude Code runs them as hooks; Codex gets
-`AGENTS.md` only.
+`git push` on `main` pushes `main`. Claude Code runs them as hooks.
 
-**Grok and Antigravity** get the same guard and rules when they're installed
+**Grok, Antigravity and Codex** get the same guard and rules when they're installed
 (run `install_copy.sh agents` after installing one). `agent-guard.pl` runs
 before every tool call, passes commands to the guards above, and checks file
 tools against the `Read(…)` and `Edit(…)` rules in `claude-settings.json`. If it
 can't run, the tool call is refused.
 
-| | Grok | Antigravity |
-|---|---|---|
-| Hook | `~/.grok/hooks/dotfiles-guard.json` | `dotfiles-guard` in `~/.gemini/config/hooks.json` |
-| Rules | `~/.grok/rules/dotfiles.md` | `~/.gemini/config/rules/dotfiles.md` |
-| What "asks you" does | asks; a headless run stops | refuses, and tells you to run it: with its approvals off, Antigravity skips the question |
+| | Grok | Antigravity | Codex |
+|---|---|---|---|
+| Hook | `~/.grok/hooks/dotfiles-guard.json` | `dotfiles-guard` in `~/.gemini/config/hooks.json` | the `agent-guard.pl` entry in `~/.codex/hooks.json` |
+| Rules | `~/.grok/rules/dotfiles.md` | `~/.gemini/config/rules/dotfiles.md` | `~/.codex/AGENTS.md` |
+| What "asks you" does | asks; a headless run stops | refuses, and tells you to run it: with its approvals off, Antigravity skips the question | refuses, and tells you to run it: a Codex hook can't ask |
 
-After updating either CLI, run `sh tests/agents/live-guard-test.sh`: it checks
+**Codex needs one more step: trust the guard.** Open `codex`, type `/hooks` and
+trust it. Until then Codex skips the guard, and `codex exec` doesn't even warn.
+`install_copy.sh agents` asks Codex and says whether the guard is on; if a new
+version of these dotfiles changes the hook line, you have to trust it again.
+Codex doesn't show hooks what is typed into a command that is already running,
+so the guard refuses to open a bare shell (`bash`, `zsh -i`).
+
+After updating one of these CLIs, run `sh tests/agents/live-guard-test.sh`: it checks
 the guard inside the real CLIs with a fake model, without your accounts.
 
 **What the rules can't stop:** a script an agent runs (a test, an npm

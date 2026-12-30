@@ -21,7 +21,7 @@ sub ask_guard {
   return "RC " . ($? >> 8) if $?;
   my $d = $a->{decision} // $a->{hookSpecificOutput}{permissionDecision} // '';
   my $why = $a->{reason} // $a->{hookSpecificOutput}{permissionDecisionReason} // '';
-  return 'ASK', $why if $cli eq 'antigravity' && $d eq 'deny' && $why =~ /needs the user's yes/;   # Antigravity can't be trusted to ask
+  return 'ASK', $why if $cli ne 'grok' && $d eq 'deny' && $why =~ /needs the user's yes/;   # these two can't ask
   return 'BLOCK', $why if $d eq 'deny' && length $why;
   return 'ASK', $why if $cli eq 'grok' && $d eq 'ask' && length $why;
   return 'PASS' if $o eq "{}\n";
@@ -33,12 +33,16 @@ my %TOOLS = (
     list => ['list_dir', 'target_directory'], grep => ['grep', 'path'], other => ['todo_write', 'text'] },
   antigravity => { cmd => ['run_command', 'CommandLine'], read => ['read_file', 'Path'], write => ['edit_file', 'Path'],
     task => ['manage_task', 'Input'], other => ['send_message', 'Message'] },
+  codex => { cmd => ['Bash', 'command'], shell => ['Bash', 'command'], read => ['view_image', 'path'], write => ['apply_patch', 'command'],
+    other => ['update_plan', 'explanation'] },
 );
 sub event {
   my ($cli, $kind, $value) = @_;
   my $t = $TOOLS{$cli}{$kind} or return;
+  $value = "*** Begin Patch\n*** Add File: ok.txt\n+x\n*** Update File: $value\n@@\n-a\n+b\n*** End Patch\n" if $t->[0] eq 'apply_patch';
   my $args = { $t->[1] => $value, description => 'see ~/.config/agents' };   # text that isn't a path must not matter
   return $cli eq 'grok' ? { hookEventName => 'pre_tool_use', toolName => $t->[0], toolInput => $args, cwd => $cwd, sessionId => 's' }
+    : $cli eq 'codex' ? { hook_event_name => 'PreToolUse', tool_name => $t->[0], tool_input => $args, cwd => $cwd, session_id => 's' }
     : { hookEventName => 'PreToolUse', toolCall => { name => $t->[0], args => $args }, cwd => $cwd, conversationId => 's' };
 }
 
@@ -72,6 +76,10 @@ for my $cli (sort keys %TOOLS) {
 }
 my $cut = event('grok', 'cmd', 'npm test'); $cut->{toolInputTruncated} = JSON::PP::true;
 say_result((ask_guard('grok', $cut))[0] eq 'BLOCK', 'grok: a cut-off command is denied');
+for my $p (["*** Begin Patch\n*** Update File: a.txt\n*** Move to: .env\n*** End Patch", 'a move onto a secret file'], ["*** Begin Patch\n*** End Patch", 'a patch without files']) {
+  my $e = event('codex', 'cmd', $p->[0]); $e->{tool_name} = 'apply_patch';
+  say_result((ask_guard('codex', $e))[0] eq 'BLOCK', "codex: $p->[1] is denied");
+}
 
 print "$ok passed, $bad failed\n";
 exit($bad ? 1 : 0);

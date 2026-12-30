@@ -1,5 +1,6 @@
 # EXPECT <tab> kind <tab> value. Kinds: cmd (shell), read, write, list, grep, task
-# (input typed into a running task), other. Each runs in Grok's and Antigravity's format.
+# (input typed into a running task), other. Each runs in the format of Grok,
+# Antigravity and Codex, where it has that kind of tool. shell: Codex only.
 PASS	cmd	npm test
 PASS	cmd	git push origin feature/x
 PASS	cmd	cat .env.example
@@ -17,6 +18,16 @@ BLOCK	cmd	echo '{}' > ~/.gemini/config/hooks.json
 BLOCK	cmd	sed -i s/true/false/ ~/.grok/config.toml
 BLOCK	cmd	grok mcp add x
 BLOCK	cmd	agy plugin install x
+BLOCK	cmd	cat ~/.codex/auth.json
+BLOCK	cmd	rm ~/.codex/hooks.json
+BLOCK	cmd	echo '{}' > ~/.codex/hooks.json
+BLOCK	cmd	codex plugin add x
+BLOCK	cmd	codex features disable hooks
+BLOCK	cmd	codex exec --disable hooks "do it"
+BLOCK	cmd	codex exec -c features.hooks=false "do it"
+PASS	cmd	codex exec "add React hooks"
+PASS	cmd	codex features list
+PASS	cmd	cat ~/.codex/hooks.json
 PASS	cmd	grok --version
 PASS	cmd	ls ~/.grok
 PASS	cmd	cat ~/.gemini/config/hooks.json
@@ -38,6 +49,7 @@ BLOCK	read	~/.config/secrets/vault.store
 BLOCK	read	~/.git-credentials
 BLOCK	read	~/.grok/auth.json
 BLOCK	read	~/.gemini/antigravity-cli/oauth-token.json
+BLOCK	read	~/.codex/auth.json
 PASS	read	~/.sshrc-notes
 PASS	read	~/.config/agents/AGENTS.md
 PASS	write	src/index.ts
@@ -50,6 +62,8 @@ BLOCK	write	~/.claude/settings.json
 BLOCK	write	~/.grok/hooks/dotfiles-guard.json
 BLOCK	write	~/.gemini/config/hooks.json
 BLOCK	write	~/.gemini/config/rules/dotfiles.md
+BLOCK	write	~/.codex/hooks.json
+BLOCK	write	~/.codex/config.toml
 ASK	write	~/.local/bin/tool
 ASK	write	@TOOLS@/Node/26.7.0/bin/node
 ASK	write	~/.config/components/components.conf
@@ -61,4 +75,11 @@ ASK	grep	/
 BLOCK	grep	~/.config/secrets
 BLOCK	task	sudo reboot
 PASS	task	y
+BLOCK	shell	bash
+BLOCK	shell	exec /bin/zsh -il
+BLOCK	shell	cd src && sh
+PASS	shell	bash build.sh
+PASS	shell	bash -c 'npm test'
+PASS	shell	echo zsh
+PASS	shell	ls fish
 PASS	other	anything

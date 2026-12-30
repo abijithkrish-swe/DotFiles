@@ -1109,28 +1109,34 @@ if not changes:
 PY
 }
 
-# Grok and Antigravity (agents=direct only: the toolshelf rules need its server).
-# Each gets a hook that runs agent-guard.pl before every tool call, and the
-# rules, in files of their own; Antigravity's hooks.json is shared, so only the
-# "dotfiles-guard" entry there is ours. Another agents choice takes them out.
+# Grok, Antigravity and Codex (agents=direct only: the toolshelf rules need its
+# server). Each gets a hook that runs agent-guard.pl before every tool call, and
+# the rules (Codex: its AGENTS.md, copied in cmd_agents). The hooks.json of
+# Antigravity and Codex may hold the user's own hooks: only our entry is touched.
+# Another agents choice takes them out.
 other_clis() {
   if [ -d "$HOME/.grok" ]; then echo grok; fi
   if [ -d "$HOME/.gemini/config" ] || [ -d "$HOME/.gemini/antigravity-cli" ] || [ -x "$HOME/.local/bin/agy" ]; then echo antigravity; fi
+  if [ -d "${CODEX_HOME:-$HOME/.codex}" ]; then echo codex; fi
   return 0
 }
-other_clis_present() { grep -qs dotfiles-guard "$HOME/.gemini/config/hooks.json" || [ -f "$HOME/.grok/hooks/dotfiles-guard.json" ]; }
+other_clis_present() { grep -qs dotfiles-guard "$HOME/.gemini/config/hooks.json" || [ -f "$HOME/.grok/hooks/dotfiles-guard.json" ] || codex_guarded; }
+codex_guarded() { grep -qs 'agent-guard\.pl codex' "${CODEX_HOME:-$HOME/.codex}/hooks.json"; }
 
 other_clis_guard() {
   bk="$1"; oc_mode=none; if device_set_up; then oc_mode="$(device_mode_agents)"; fi
   if [ "$oc_mode" != direct ] && ! other_clis_present; then return 0; fi
   other_clis | while IFS= read -r c; do
     case "$c" in
-      grok) say "   $HOME/.grok (Grok)"; h=.grok/hooks/dotfiles-guard.json; r=.grok/rules/dotfiles.md ;;
-      *)    say "   $HOME/.gemini (Antigravity)"; h=.gemini/config/hooks.json; r=.gemini/config/rules/dotfiles.md ;;
+      grok) say "   $HOME/.grok (Grok)"; h="$HOME/.grok/hooks/dotfiles-guard.json"; r="$HOME/.grok/rules/dotfiles.md" ;;
+      codex)
+        if [ "$oc_mode" != direct ] && ! codex_guarded; then continue; fi
+        h="${CODEX_HOME:-$HOME/.codex}/hooks.json"; r=""; say "   $h (Codex guard)" ;;
+      *)    say "   $HOME/.gemini (Antigravity)"; h="$HOME/.gemini/config/hooks.json"; r="$HOME/.gemini/config/rules/dotfiles.md" ;;
     esac
-    if [ -f "$HOME/$h" ]; then backup_path_into "$HOME/$h" "$bk/$h"; fi
-    if ! /usr/bin/python3 - "$c" "$oc_mode" "$HOME/$h" "$HOME/$r" "$AGENTS_HOME/AGENTS.md" <<'PY'
-import json, os, sys
+    if [ -f "$h" ]; then backup_path_into "$h" "$bk/${h#"$HOME"/}"; fi
+    if ! /usr/bin/python3 - "$c" "$oc_mode" "$h" "$r" "$AGENTS_HOME/AGENTS.md" <<'PY'
+import json, os, shutil, subprocess, sys, threading
 cli, mode, hooks, rules, src = sys.argv[1:]
 guard = "$HOME/.config/agents/agent-guard.pl"
 def read(p):
@@ -1142,37 +1148,91 @@ def write(p, text):
     with open(p, "w") as f:
         f.write(text)
     return True
+def codex_trusted():
+    """Does Codex say our hook is trusted? None if it can't be asked."""
+    codex = shutil.which("codex") or os.path.expanduser("~/.local/bin/codex")
+    ask = [{"id": 1, "method": "initialize", "params": {"clientInfo": {"name": "dotfiles", "version": "1"}}},
+           {"method": "initialized"}, {"id": 2, "method": "hooks/list", "params": {"cwds": ["/"]}}]
+    found = None
+    try:
+        p = subprocess.Popen([codex, "app-server"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                             stderr=subprocess.DEVNULL, universal_newlines=True)
+        stop = threading.Timer(10, p.kill)
+        stop.start()
+        try:
+            p.stdin.write("".join(json.dumps(m) + "\n" for m in ask))
+            p.stdin.flush()
+            for line in p.stdout:
+                m = json.loads(line)
+                if m.get("id") == 2:
+                    found = [h for d in m["result"]["data"] for h in d["hooks"] if "agent-guard.pl codex" in (h.get("command") or "")]
+                    break
+        finally:
+            stop.cancel()
+            p.kill()
+            p.wait()
+        return None if found is None else bool(found) and all(h["enabled"] and h["trustStatus"] in ("trusted", "managed") for h in found)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return None
 cur = {}
-if cli == "antigravity" and read(hooks).strip():
+if cli != "grok" and read(hooks).strip():
     try:
         cur = json.loads(read(hooks))
         assert isinstance(cur, dict)
+        if cli == "codex":
+            assert isinstance(cur.setdefault("hooks", {}), dict)
+            assert isinstance(cur["hooks"].setdefault("PreToolUse", []), list)
     except (ValueError, AssertionError):
         print(f"    ⚠️  NOT GUARDED: {hooks} isn't valid JSON. Fix it, then: install_copy.sh agents")
         sys.exit(1)
-if mode == "direct":
+# a hook that can't start would let the tool run: say deny instead
+deny = '{"decision":"deny","reason":"the agent guard could not run"}'
+if cli == "codex":
+    # Replaced in place: Codex remembers its trust by position and content.
+    ours = {"hooks": [{"type": "command", "command": f"{guard} codex || echo '{deny.replace('deny', 'block')}'", "timeout": 15}]}
+    groups = cur.setdefault("hooks", {}).setdefault("PreToolUse", [])
+    at = [i for i, g in enumerate(groups) if "agent-guard.pl codex" in json.dumps(g)]
+    if mode == "direct":
+        if at:
+            groups[at[0]] = ours
+        else:
+            groups.append(ours)
+        a = write(hooks, json.dumps(cur, indent=2) + "\n")
+        print(f"    guard before every tool call: {'set' if a else 'up to date'}")
+        t = codex_trusted()
+        if t:
+            print("    trusted in Codex: the guard is on")
+        else:
+            print("    ⚠️  " + ("The guard is OFF until you trust it" if t is False else "Couldn't ask Codex if you trust the guard; if you don't, it is OFF")
+                  + ": open codex, type /hooks and trust it.\n       Until then Codex skips it, without a warning in codex exec.")
+        sys.exit(0)
+    for i in reversed(at):
+        del groups[i]
+    if not groups:
+        del cur["hooks"]["PreToolUse"]
+    if not cur["hooks"]:
+        del cur["hooks"]
+elif mode == "direct":
     if cli == "grok":
         cur = {"hooks": {"PreToolUse": [{"hooks": [
             {"type": "command", "command": f"{guard} grok", "timeout": 10, "failClosed": True}]}]}}
         head = ""
     else:
-        # a hook that can't start would let the tool run: say deny instead
-        deny = '{"decision":"deny","reason":"the agent guard could not run"}'
         cur["dotfiles-guard"] = {"PreToolUse": [{"matcher": "*", "hooks": [
             {"type": "command", "command": f"{guard} antigravity || echo '{deny}'", "timeout": 15}]}]}
         head = "---\ntrigger: always_on\n---\n\n"
     a = write(hooks, json.dumps(cur, indent=2) + "\n")
     b = write(rules, head + read(src))
     print(f"    guard before every tool call: {'set' if a else 'up to date'}; agent rules: {'copied' if b else 'up to date'}")
-else:
+if mode != "direct":
     cur.pop("dotfiles-guard", None)
     if cur:
         write(hooks, json.dumps(cur, indent=2) + "\n")
     elif os.path.exists(hooks):
         os.remove(hooks)
-    if os.path.exists(rules):
+    if rules and os.path.exists(rules):
         os.remove(rules)
-    print("    guard and rules taken out")
+    print("    guard and rules taken out" if rules else "    guard taken out")
 PY
     then :; fi
   done
@@ -1196,7 +1256,7 @@ cmd_agents() {
   fi
 
   dirs="$(claude_config_dirs)"
-  if [ -z "$dirs$(other_clis)" ]; then say "ℹ️  no agent configs found (~/.claude, ~/.config/claude-personal, ~/.grok, ~/.gemini)"; return 0; fi
+  if [ -z "$dirs$(other_clis)" ]; then say "ℹ️  no agent configs found (~/.claude, ~/.config/claude-personal, ~/.grok, ~/.gemini, ~/.codex)"; return 0; fi
 
   say "🛡️  Agent guardrails"
   bkroot_home="$BACKUP_ROOT/$TS/home"

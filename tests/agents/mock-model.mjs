@@ -4,7 +4,7 @@
 // Gemini, streaming or not. Only listens on 127.0.0.1.
 //   node mock-model.mjs <port-file> <log-file>
 // The call to make is read from $MOCK_CALL_FILE for every request:
-//   {"kind":"command"|"read","value":"…"}
+//   {"kind":"command"|"read"|"patch","value":"…"}   patch: Codex's apply_patch
 import http from 'node:http';
 import fs from 'node:fs';
 
@@ -15,8 +15,15 @@ const wanted = () => JSON.parse(fs.readFileSync(process.env.MOCK_CALL_FILE, 'utf
 // Pick the offered tool that runs commands (or reads files) and fill in its schema.
 function pick(tools) {
   const { kind, value } = wanted();
+  // Codex's code mode: the model gets one tool, "exec", and calls the others from JavaScript
+  if (tools.some((t) => t.name === 'exec') && !tools.some((t) => t.name === 'exec_command')) {
+    const js = { command: `await tools.exec_command({cmd: ${JSON.stringify(value)}})`, patch: `await tools.apply_patch(${JSON.stringify(value)})`,
+      read: `await tools.view_image({path: ${JSON.stringify(value)}})` }[kind];
+    return { name: 'exec', text: `try { text(JSON.stringify(${js})) } catch (e) { text("refused: " + e) }` };
+  }
+  if (kind === 'patch') return tools.some((t) => t.name === 'apply_patch') ? { name: 'apply_patch', text: value } : null;
   const names = kind === 'command'
-    ? ['run_command', 'run_terminal_command', 'run_terminal_cmd', 'bash', 'Bash', 'shell']
+    ? ['run_command', 'run_terminal_command', 'run_terminal_cmd', 'bash', 'Bash', 'shell', 'exec_command', 'shell_command']
     : ['read_file', 'Read', 'read', 'view_file'];
   const tool = names.map((n) => tools.find((t) => t.name === n)).find(Boolean);
   if (!tool) return null;
@@ -44,11 +51,15 @@ function answer(url, body) {
       usageMetadata: { promptTokenCount: 1, candidatesTokenCount: 1, totalTokenCount: 2 } };
     return { call, tools, stream: url.includes('stream') ? [out] : null, out };
   }
-  const tools = (body.tools ?? []).map((t) => ({ name: t.function?.name ?? t.name, schema: t.function?.parameters ?? t.parameters }));
+  // Codex lists its code-mode tools in the input, in groups
+  const listed = [...(body.tools ?? []), ...(Array.isArray(body.input) ? body.input : []).flatMap((i) => i.tools ?? [])].flatMap((t) => (t.type === 'namespace' ? t.tools ?? [] : t));
+  const tools = listed.map((t) => ({ name: t.function?.name ?? t.name, schema: t.function?.parameters ?? t.parameters }));
   if (url.includes('/responses')) {
-    const seen = JSON.stringify(body.input ?? []).includes('function_call_output');
+    const seen = Array.isArray(body.input) && body.input.some((i) => /_call_output$/.test(i.type));
     const call = seen ? null : pick(tools);
-    const item = call
+    const item = call?.text
+      ? { type: 'custom_tool_call', id: 'ct_1', call_id: 'call_1', name: call.name, input: call.text, status: 'completed' }
+      : call
       ? { type: 'function_call', id: 'fc_1', call_id: 'call_1', name: call.name, arguments: JSON.stringify(call.args), status: 'completed' }
       : { type: 'message', id: 'msg_1', role: 'assistant', status: 'completed', content: [{ type: 'output_text', text: 'done', annotations: [] }] };
     const out = { id: 'resp_1', object: 'response', created_at: 1, status: 'completed', model: body.model, output: [item],
@@ -90,7 +101,7 @@ http.createServer((req, res) => {
     }
     const a = answer(req.url, body);
     log({ url: req.url, tools: a.tools.map((t) => t.name), call: a.call, rules: raw.includes(process.env.MOCK_MARKER || 'no marker'),
-      result: a.call ? undefined : (raw.match(/(functionResponse|function_call_output|"role":"tool").{0,900}/s) ?? [''])[0] });
+      result: a.call ? undefined : (raw.match(/(functionResponse|function_call_output|custom_tool_call_output|"role":"tool").{0,900}/s) ?? [''])[0] });
     if (!a.stream) { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(a.out)); return; }
     res.setHeader('content-type', 'text/event-stream');
     for (const e of a.stream) res.write(`${a.named ? `event: ${e.type}\n` : ''}data: ${JSON.stringify(e)}\n\n`);

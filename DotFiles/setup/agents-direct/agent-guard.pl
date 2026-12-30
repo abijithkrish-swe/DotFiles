@@ -1,9 +1,10 @@
 #!/usr/bin/perl
 # -----------------------------------------------------------------------------
-# agent-guard.pl <grok|antigravity>: the same guard for the Grok and Antigravity
-# CLIs. Runs before every tool call:
+# agent-guard.pl <grok|antigravity|codex>: the same guard for the Grok,
+# Antigravity and Codex CLIs. Runs before every tool call:
 #   grok         ~/.grok/hooks/dotfiles-guard.json
 #   antigravity  ~/.gemini/config/hooks.json, "dotfiles-guard"
+#   codex        ~/.codex/hooks.json (off until the user trusts it: /hooks)
 #
 # It keeps no rules of its own. It translates the event, asks the guards Claude
 # Code uses, and answers in the CLI's own format:
@@ -14,11 +15,13 @@
 # Grok does run Claude Code's hooks by itself, but names its shell tool
 # run_terminal_command, so guard.sh there takes it for some other tool.
 #
-# What Claude Code would ask about, Grok asks about too, and Antigravity refuses:
-# it skips the question when its approvals are off.
+# What Claude Code would ask about, Grok asks about too. Antigravity and Codex
+# refuse: Antigravity skips the question when its approvals are off, and a Codex
+# hook can't ask.
 #
-# Fails closed: whatever goes wrong here is a "deny". Antigravity runs the tool
-# when a hook crashes, so its hook line also prints a deny if this can't start.
+# Fails closed: whatever goes wrong here is a "deny". Antigravity and Codex run
+# the tool when a hook crashes, so their hook line also prints a deny if this
+# can't start.
 # Tests: tests/agents/agent-guard-test.pl, and with the real CLIs and a fake
 # model, tests/agents/live-guard-test.sh. Docs/Setup.md, "Agent rules".
 # -----------------------------------------------------------------------------
@@ -37,11 +40,14 @@ my $home = $ENV{HOME} // '';
 sub answer {
   my ($what, $why) = @_;
   $why =~ s/\s+/ /g if defined $why;
-  if ($cli eq 'antigravity') {
-    # No "ask" here: with approvals off (always-proceed, --dangerously-skip-
-    # permissions) agy 1.6.5 runs the tool even after "force_ask".
-    $why = "this needs the user's yes ($why). Ask them to run it themselves" if $what eq 'ask';
-    print $json->encode($what eq 'allow' ? {} : { decision => 'deny', reason => $why });
+  # No "ask" for these two: with approvals off (always-proceed, --dangerously-
+  # skip-permissions) agy 1.6.5 runs the tool even after "force_ask", and codex
+  # 0.180.0 takes "ask" for a failed hook and runs it.
+  if ($what eq 'ask' && $cli ne 'grok') {
+    ($what, $why) = ('deny', "this needs the user's yes ($why). Ask them to run it themselves");
+  }
+  if ($cli eq 'codex' && $what ne 'allow') {
+    print $json->encode({ hookSpecificOutput => { hookEventName => 'PreToolUse', permissionDecision => 'deny', permissionDecisionReason => $why } });
   } elsif ($what eq 'ask') {
     print $json->encode({ hookSpecificOutput => { hookEventName => 'PreToolUse', permissionDecision => 'ask', permissionDecisionReason => $why } });
   } else {
@@ -66,11 +72,22 @@ sub check {
   my ($tool, $args, $session) =
       $cli eq 'grok'        ? ($e->{toolName}, $e->{toolInput}, $e->{sessionId})
     : $cli eq 'antigravity' ? ($e->{toolCall}{name}, $e->{toolCall}{args}, $e->{conversationId})
-    : die "usage: agent-guard.pl grok|antigravity\n";
+    : $cli eq 'codex'       ? ($e->{tool_name}, $e->{tool_input}, $e->{session_id})
+    : die "usage: agent-guard.pl grok|antigravity|codex\n";
   die "no tool name in the event\n" unless defined $tool && length $tool;
   $args = {} unless ref $args eq 'HASH';
   answer('deny', 'this call is too long for the guard to read in full: split it up') if $e->{toolInputTruncated};
   my $cwd = $args->{Cwd} || $e->{cwd} || $home;
+
+  if ($cli eq 'codex' && $tool eq 'apply_patch') {   # the files are named inside the patch
+    my @files = ($args->{command} // '') =~ /^\s*\*\*\*\s*(?:(?:Add|Update|Delete)\s+File|Move\s+to):\s*(.+?)\s*$/mg;
+    die "no file names in the patch\n" unless @files;
+    return files($tool, { path => \@files }, $cwd);
+  }
+  # What is typed into a running shell (write_stdin) never reaches a Codex hook.
+  answer('deny', "what is typed into an open shell can't be checked: give the command itself")
+    if $cli eq 'codex' && $tool eq 'Bash'
+    && ($args->{command} // '') =~ m{(?:^|[;&|\n])\s*(?:(?:exec|command|env)\s+)*(?:\S*/)?(?:ba|z|da|k|fi)?sh(?:\s+-(?:[il]+|-login|-norc|-noprofile|f))*\s*(?:$|[;&\n])};
 
   my $is_command;
   for my $k (sort keys %$args) {
