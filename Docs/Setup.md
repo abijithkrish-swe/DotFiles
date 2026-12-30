@@ -111,6 +111,40 @@ postinstall) can read any file you can. Give SSH keys a passphrase, limit each
 token to one repo, and protect `main` on GitHub. The real barrier is a separate
 user account for agents.
 
+## Agent CLIs on a new device
+
+Do these yourself, in this order (agents may not). Skip the CLIs you don't want.
+
+1. **Install.** Each command runs the maker's own installer:
+
+   | CLI | Install |
+   |---|---|
+   | Claude Code | `curl -fsSL https://claude.ai/install.sh \| bash` |
+   | Codex | `curl -fsSL https://chatgpt.com/codex/install.sh \| sh` |
+   | Grok | `curl -fsSL https://x.ai/cli/install.sh \| bash` |
+   | Antigravity | `curl -fsSL https://antigravity.google/cli/install.sh \| bash` |
+
+   An installer may add lines to `~/.zshrc`; the next `deploy` offers to move
+   them to `~/.zshrc.local`.
+2. **Give them the rules and guards:** `sh install_copy.sh setup` on a new
+   device, or `sh install_copy.sh agents` if it's already set up. Choose
+   `agents=direct`: with `toolshelf`, Grok, Antigravity and Codex get no guard.
+3. **Sign in.** Over SSH, use the last column and open the link on any device:
+
+   | CLI | With a browser | Over SSH |
+   |---|---|---|
+   | Claude Code | `claude`, then `/login` | the same |
+   | Codex | `codex login` | `codex login --device-auth` |
+   | Grok | `grok login` | `grok login --device-auth` |
+   | Antigravity | `agy login` | `agy login --no-browser` |
+
+4. **Codex only: trust the guard.** Open `codex`, type `/hooks` and trust the
+   `agent-guard.pl codex` hook.
+5. **Check:** `sh install_copy.sh agents` must say `trusted in Codex: the guard
+   is on`. With node installed, `sh tests/agents/live-guard-test.sh` tests the
+   guard in Grok, Antigravity and Codex.
+6. Restart agent sessions that were already open.
+
 ## A Mac that never ran setup
 
 It keeps working as before setup existed: `deploy` installs everything, with the
