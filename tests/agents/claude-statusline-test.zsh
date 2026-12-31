@@ -51,5 +51,68 @@ for i in {1..10}; do run $T/payments-fix >/dev/null; done
 print "   10 runs in $(( SECONDS - s0 )) s"
 ok "fast enough for a 5 s refresh (10 runs < 5 s)" '(( SECONDS - s0 < 5 ))'
 
+
+# --- "reviewing <branch>": this session's locked code-review worktree only
+export XDG_CACHE_HOME=$T/cache            # the 5 s cache, kept out of ~
+SID=11111111-2222-3333-4444-555555555555
+rrun() {  # dir [session_id|-] → line 1, plain; "-" = no session_id field
+  local sid=${2:-$SID} f=""; [[ $sid != - ]] && f=",\"session_id\":\"$sid\""
+  rm -rf $XDG_CACHE_HOME
+  print -r -- "{\"model\":{\"display_name\":\"Opus 5.5\"},\"workspace\":{\"current_dir\":\"$1\"}$f}" | bash $SL | plain | head -1
+}
+RV=$T/repo-review-test-branch
+$G -C $T/repo worktree add -q --detach $RV HEAD
+lock() { $G -C $T/repo worktree unlock $RV 2>/dev/null; [[ -n $1 ]] && $G -C $T/repo worktree lock --reason "$1" $RV; }
+lock "code-review $(date +%s) $SID"
+show "review locked by this session" "$(rrun $T/repo)"
+ok "review: this session's lock shows"       '[[ $(rrun $T/repo) == "[Opus 5.5]  main  reviewing test-branch" ]]'
+ok "review: shows from a linked worktree too" '[[ $(rrun $T/payments-fix) == "[Opus 5.5]  wt:payments-fix  feature/payments  reviewing test-branch" ]]'
+ok "review: another session sees nothing"    '[[ $(rrun $T/repo other-session) == "[Opus 5.5]  main" ]]'
+ok "review: no session_id → nothing"         '[[ $(rrun $T/repo -) == "[Opus 5.5]  main" ]]'
+lock "code-review $(date +%s) some-other-session"
+ok "review: lock of another session → nothing" '[[ $(rrun $T/repo) == "[Opus 5.5]  main" ]]'
+lock "code-review $(date +%s)"
+ok "review: old lock without id → nothing"   '[[ $(rrun $T/repo) == "[Opus 5.5]  main" ]]'
+lock "code-review $(date +%s) $SID extra"
+ok "review: extra words → nothing (exact)"   '[[ $(rrun $T/repo) == "[Opus 5.5]  main" ]]'
+lock "code-review $(date +%s) ${SID}x"
+ok "review: id must match exactly"           '[[ $(rrun $T/repo) == "[Opus 5.5]  main" ]]'
+lock ""
+ok "review: unlocked → nothing"              '[[ $(rrun $T/repo) == "[Opus 5.5]  main" ]]'
+$G -C $T/repo worktree remove $RV
+RV2=$T/repo-review-feat-x-2
+$G -C $T/repo worktree add -q --detach $RV2 HEAD
+$G -C $T/repo worktree lock --reason "code-review 1767000000 $SID" $RV2
+ok "review: -2 suffix kept as is"            '[[ $(rrun $T/repo) == "[Opus 5.5]  main  reviewing feat-x-2" ]]'
+$G -C $T/repo worktree unlock $RV2; $G -C $T/repo worktree remove $RV2
+RV3=$T/repo-review-a-very-long-branch-name-for-the-new-billing-flow
+$G -C $T/repo worktree add -q --detach $RV3 HEAD
+$G -C $T/repo worktree lock --reason "code-review 1767000000 $SID" $RV3
+ok "review: long name cut to 30 with …"      '[[ $(rrun $T/repo) == "[Opus 5.5]  main  reviewing a-very-long-branch-name-for-t…" ]]'
+# read only: the lock is untouched after status line runs
+reason_before=$($G -C $T/repo worktree list --porcelain | grep '^locked')
+for i in 1 2 3; do rrun $T/repo >/dev/null; done
+ok "review: status line changes no lock"     '[[ $($G -C $T/repo worktree list --porcelain | grep "^locked") == "$reason_before" ]]'
+ok "review: outside git → model only"        '[[ $(rrun $T/plain) == "[Opus 5.5]" ]]'
+ok "review: unwritable cache still works"    '[[ $(XDG_CACHE_HOME=/dev/null/x rrun $T/repo) == *"reviewing a-very-long"* ]]'
+# one git worktree list per 5 s per session: a counting git shim
+mkdir -p $T/shim; real_git=$(whence -p git)
+print -r -- "#!/bin/sh
+[ \"\$3\" = worktree ] && echo x >> $T/shim/calls
+[ \"\$3\" = worktree ] && [ -n \"\$SLOW_GIT\" ] && exec sleep 5
+exec $real_git \"\$@\"" > $T/shim/git; chmod +x $T/shim/git
+zmodload zsh/datetime
+js="{\"model\":{\"display_name\":\"Opus 5.5\"},\"workspace\":{\"current_dir\":\"$T/repo\"},\"session_id\":\"$SID\"}"
+rm -rf $XDG_CACHE_HOME $T/shim/calls
+for i in 1 2 3; do print -r -- $js | PATH=$T/shim:$PATH bash $SL >/dev/null; done
+ok "review: cached (3 refreshes → 1 git worktree list)" '[[ $(wc -l < $T/shim/calls | tr -d " ") == 1 ]]'
+rm -rf $XDG_CACHE_HOME; s0=$EPOCHREALTIME
+out=$(print -r -- $js | SLOW_GIT=1 PATH=$T/shim:$PATH bash $SL | plain | head -1)
+el=$(( EPOCHREALTIME - s0 ))
+print "   slow git: line 1 in ${el%%.??????*} s: $out"
+ok "review: hung git times out (< 2 s), line intact" '(( el < 2 )) && [[ $out == "[Opus 5.5]  main" ]]'
+$G -C $T/repo worktree unlock $RV3; $G -C $T/repo worktree remove $RV3
+ok "review: repo with no review worktrees → nothing" '[[ $(rrun $T/repo) == "[Opus 5.5]  main" ]]'
+
 print "$pass passed, $fail failed"
 (( fail == 0 ))
